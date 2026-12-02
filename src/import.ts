@@ -1,5 +1,12 @@
 import { detectPlatform } from './platforms/index.ts'
-import type { ArticleBuilder, ImportProbe, ImportResult, ProgressCallback } from './types.ts'
+import { getWechatTheme } from './themes/wechat-themes.ts'
+import type {
+  ArticleBuilder,
+  ImportProbe,
+  ImportResult,
+  ProgressCallback,
+  WechatThemeId,
+} from './types.ts'
 
 const MD_PATTERN = /\.(md|markdown)$/i
 
@@ -8,6 +15,7 @@ export interface RunImportOptions {
   url: URL | string
   files: File[]
   text?: string
+  wechatTheme?: WechatThemeId
   buildArticle: ArticleBuilder
   onProgress?: ProgressCallback
   probe?: ImportProbe
@@ -18,6 +26,7 @@ export async function runImport({
   url,
   files,
   text,
+  wechatTheme,
   buildArticle,
   onProgress,
   probe = {},
@@ -56,10 +65,21 @@ export async function runImport({
   probe.stage = 'parse'
   onProgress?.('解析 Markdown…')
   const images = new Map(files.filter((file) => file !== mdFile).map((file) => [file.name, file]))
-  const article = await buildArticle(markdown, { fallbackTitle, files: images, onProgress })
+  const resolvedWechatTheme = platform.id === 'wechat' ? getWechatTheme(wechatTheme) : null
+  const article = await buildArticle(markdown, {
+    fallbackTitle,
+    files: images,
+    onProgress,
+    mermaidThemeKey: resolvedWechatTheme?.id,
+    mermaidThemeVariables: resolvedWechatTheme?.mermaidThemeVariables,
+  })
 
   probe.stage = 'inject'
-  await editor.setHTML(article.html, { markdown: article.markdown, onProgress })
+  await editor.setHTML(article.html, {
+    markdown: article.markdown,
+    onProgress,
+    wechatTheme: resolvedWechatTheme?.id,
+  })
 
   if (article.title && titleControl && platform.writeTitle) {
     probe.stage = 'title'

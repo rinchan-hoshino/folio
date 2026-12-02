@@ -1,7 +1,8 @@
 import { compile } from 'stylis'
 import { assertReadBack, queryFirst, setControlValue } from '../dom.ts'
 import wechatCss from '../themes/wechat.css?raw'
-import type { PlatformAdapter } from '../types.ts'
+import { getWechatTheme } from '../themes/wechat-themes.ts'
+import type { PlatformAdapter, WechatThemeId } from '../types.ts'
 import { hostMatches } from './shared.ts'
 
 const EMPTY_INLINE_TAGS = new Set([
@@ -110,14 +111,18 @@ function applyCssToContainer(container: HTMLElement, css: string): void {
   }
 }
 
-export function prepareWechatHtml(doc: Document, html: string): string {
+export function prepareWechatHtml(
+  doc: Document,
+  html: string,
+  themeId?: WechatThemeId,
+): string {
+  const theme = getWechatTheme(themeId)
   const container = doc.createElement('div')
   container.innerHTML = html
 
-  const headingSizes = [20, 18, 16, 15, 15, 15]
   for (const heading of container.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')) {
     const level = Number(heading.tagName[1])
-    const size = `${headingSizes[level - 1]}px`
+    const size = `${theme.headingSizes[level - 1]}px`
     const span = doc.createElement('span')
     span.style.fontSize = size
     const strong = doc.createElement('strong')
@@ -149,7 +154,7 @@ export function prepareWechatHtml(doc: Document, html: string): string {
   }
 
   ensureTrailingParagraph(container)
-  applyCssToContainer(container, wechatCss)
+  applyCssToContainer(container, `${wechatCss}\n${theme.css}`)
   const firstEl = container.firstElementChild as HTMLElement | null
   if (firstEl?.style) {
     firstEl.style.marginTop = '0'
@@ -236,9 +241,9 @@ const wechat: PlatformAdapter = {
     if (!editor) throw new Error('微信公众号：未找到正文编辑器')
     return {
       getText: () => editor.textContent ?? '',
-      async setHTML(html, { onProgress } = {}) {
+      async setHTML(html, { onProgress, wechatTheme } = {}) {
         onProgress?.('写入正文…')
-        const prepared = prepareWechatHtml(doc, html)
+        const prepared = prepareWechatHtml(doc, html, wechatTheme)
         await invokeContentApi(win, prepared)
         assertReadBack(html, editor.textContent ?? '')
       },

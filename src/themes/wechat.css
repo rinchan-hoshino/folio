@@ -17,7 +17,7 @@ h5,
 h6 {
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-weight: 700;
-  color: #141414;
+  color: #1c1917;
   text-align: left;
   word-break: break-word;
 }
@@ -26,16 +26,12 @@ h1 {
   font-size: 20px;
   line-height: 1.4;
   margin: 36px 0 16px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #e5e7eb;
 }
 
 h2 {
   font-size: 18px;
   line-height: 1.45;
   margin: 32px 0 14px;
-  padding-left: 10px;
-  border-left: 3px solid #b45309;
 }
 
 h3 {
@@ -55,9 +51,6 @@ h6 {
 blockquote {
   margin: 22px 0;
   padding: 12px 16px;
-  border-left: 3px solid #d1d5db;
-  background: #f8f9fa;
-  border-radius: 0 4px 4px 0;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 15px;
   line-height: 1.82;
@@ -128,10 +121,10 @@ table {
 
 th {
   padding: 8px 10px;
-  border: 1px solid #e5e7eb;
-  border-bottom: 1.5px solid #d1d5db;
-  background: #f8f9fa;
-  color: #141414;
+  border: 1px solid #e7e5e4;
+  border-bottom: 1.5px solid #d6d3d1;
+  background: #faf8f5;
+  color: #1c1917;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -141,7 +134,7 @@ th {
 
 td {
   padding: 8px 10px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e7e5e4;
   text-align: left;
   word-break: keep-all;
   overflow-wrap: break-word;
@@ -155,9 +148,9 @@ table code {
 pre {
   margin: 22px 0;
   padding: 14px 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e7e5e4;
   border-radius: 6px;
-  background: #f8f9fa;
+  background: #faf8f5;
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -166,8 +159,8 @@ pre {
 code {
   padding: 2px 5px;
   border-radius: 4px;
-  background: #f3f4f6;
-  color: #1f2937;
+  background: #f5f2ed;
+  color: #292524;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13.5px;
 }
@@ -193,7 +186,7 @@ hr {
   margin: 32px auto;
   width: 32%;
   border: 0;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid #e7e5e4;
 }
 
 a {
@@ -205,10 +198,10 @@ a {
 
 strong {
   font-weight: 700;
-  color: #141414;
+  color: #1c1917;
 }
 
-/* Editorial Light syntax highlighting (all tokens WCAG AA >= 4.5:1 on #f8f9fa) */
+/* Editorial Light syntax highlighting (all tokens WCAG AA >= 4.5:1 on light code surfaces) */
 .hljs-comment,
 .hljs-quote {
   color: #57606a;

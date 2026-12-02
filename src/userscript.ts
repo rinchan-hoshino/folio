@@ -50,7 +50,7 @@ function syncMount(): void {
   }
   panel = mountPanel(document, {
     platform,
-    run: async ({ files, text, onProgress }) => {
+    run: async ({ files, text, wechatTheme, onProgress }) => {
       const probe: ImportProbe = {}
       try {
         const result = await runImport({
@@ -58,6 +58,7 @@ function syncMount(): void {
           url: new URL(pageWindow.location.href),
           files,
           text,
+          wechatTheme,
           buildArticle,
           onProgress,
           probe,

@@ -1,7 +1,8 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { attachPanelPosition } from './position.ts'
-import type { PanelOutcome, PanelRunPayload, PlatformAdapter } from './types.ts'
+import { loadWechatTheme, saveWechatTheme, WECHAT_THEMES } from './themes/wechat-themes.ts'
+import type { PanelOutcome, PanelRunPayload, PlatformAdapter, WechatThemeId } from './types.ts'
 
 const MD_PATTERN = /\.(md|markdown)$/i
 
@@ -114,6 +115,39 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
 .close:hover { background: var(--bg-soft); color: var(--text); }
 
 .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.theme-row {
+  display: flex; align-items: center; gap: 8px;
+}
+.theme-label {
+  font-size: 11.5px; font-weight: 500; color: var(--text-sub); white-space: nowrap;
+}
+.theme-group {
+  display: grid; grid-template-columns: repeat(4, 1fr); flex: 1;
+  border: 1px solid var(--border); border-radius: 7px;
+  background: var(--bg-soft); overflow: hidden;
+}
+.theme-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 28px; padding: 0 4px; font-size: 12px; font-weight: 500;
+  color: var(--text-sub); background: transparent;
+  border-right: 1px solid var(--border);
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.theme-btn:last-child { border-right: 0; }
+.theme-btn:hover { background: var(--bg-hover); color: var(--text); }
+.theme-btn.active {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--theme-accent, var(--accent)) 10%, var(--bg));
+  color: var(--text); font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--theme-accent, var(--accent));
+}
+.theme-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-btn { transition: none; }
+}
 .drop {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   padding: 18px 12px; border: 1.5px dashed var(--border-strong); border-radius: 10px;
@@ -229,6 +263,9 @@ interface PanelAppProps {
 function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
   const [platform, setPlatform] = useState<PlatformAdapter>(initialPlatform)
   const [isOpen, setIsOpen] = useState(false)
+  const [wechatTheme, setWechatTheme] = useState<WechatThemeId>(() =>
+    loadWechatTheme(doc.defaultView?.localStorage),
+  )
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
@@ -340,6 +377,7 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
       outcome = await run({
         files: pendingFiles,
         text: pasteText,
+        wechatTheme: platform?.id === 'wechat' ? wechatTheme : undefined,
         onProgress: (stageText) => {
           if (stageText) setProgressText(stageText)
         },
@@ -439,6 +477,35 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
         </header>
 
         <div class="body">
+          {platform?.id === 'wechat' && (
+            <div class="theme-row">
+              <span class="theme-label">主题</span>
+              <div class="theme-group" role="radiogroup" aria-label="公众号排版主题">
+                {WECHAT_THEMES.map((theme) => {
+                  const active = wechatTheme === theme.id
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      class={active ? 'theme-btn active' : 'theme-btn'}
+                      style={{ '--theme-accent': theme.accent } as Record<string, string>}
+                      title={theme.name}
+                      onClick={() => {
+                        setWechatTheme(theme.id)
+                        saveWechatTheme(doc.defaultView?.localStorage, theme.id)
+                      }}
+                    >
+                      <span class="theme-dot" style={{ background: theme.accent }} />
+                      <span>{theme.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           <div
             class={dragOver ? 'drop over' : 'drop'}
             role="button"

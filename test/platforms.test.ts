@@ -62,14 +62,14 @@ describe('platforms', () => {
     )
     assert.match(
       out,
-      /<h1 style="[^"]*margin: 0px 0px 16px(?: 0px)?;[^"]*border-bottom: 1px solid rgb\(229, 231, 235\);[^"]*"><span style="font-size: 20px;"><strong style="font-weight: 700; color: rgb\(20, 20, 20\);">总纲<\/strong><\/span><\/h1>/,
+      /<h1 style="[^"]*margin: 0px 0px 16px(?: 0px)?;[^"]*border-bottom: 1px solid rgb\(231, 229, 228\);[^"]*"><span style="font-size: 20px;"><strong style="font-weight: 700; color: rgb\(28, 25, 23\);">总纲<\/strong><\/span><\/h1>/,
     )
     assert.doesNotMatch(out, /<h1[^>]*border-left/)
     assert.match(
       out,
-      /<h2 style="[^"]*border-left: 3px solid rgb\(180, 83, 9\);[^"]*"><span style="font-size: 18px;"><strong style="font-weight: 700; color: rgb\(20, 20, 20\);">标题<\/strong><\/span><\/h2>/,
+      /<h2 style="[^"]*border-left: 3px solid rgb\(180, 83, 9\);[^"]*"><span style="font-size: 18px;"><strong style="font-weight: 700; color: rgb\(28, 25, 23\);">标题<\/strong><\/span><\/h2>/,
     )
-    assert.match(out, /<code style="[^"]*background: rgb\(243, 244, 246\); color: rgb\(31, 41, 55\);/)
+    assert.match(out, /<code style="[^"]*background: rgb\(245, 242, 237\); color: rgb\(41, 37, 36\);/)
     assert.doesNotMatch(out, /rgb\(199, 37, 78\)/)
     assert.match(out, /<span class="hljs-keyword" style="color: rgb\(207, 34, 46\);">const<\/span>/)
     assert.match(

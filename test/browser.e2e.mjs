@@ -315,7 +315,7 @@ try {
     const mpHtml = await page.evaluate(() => window.__mpContent)
     assert.doesNotMatch(mpHtml, /<script/i)
     assert.match(mpHtml, /border-left: 3px solid rgb\(180, 83, 9\)/)
-    assert.match(mpHtml, /<code style="[^"]*background: rgb\(243, 244, 246\)/)
+    assert.match(mpHtml, /<code style="[^"]*background: rgb\(245, 242, 237\)/)
     assert.match(mpHtml, /<span[^>]*style="color: rgb\(207, 34, 46\);?"[^>]*>const<\/span>/)
     assert.match(mpHtml, /<img[^>]+src="data:image\/png;base64,[A-Za-z0-9+/=]{100,}"/)
     assert.match(

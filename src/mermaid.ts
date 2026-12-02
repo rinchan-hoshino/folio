@@ -1,4 +1,4 @@
-import type { MermaidRenderer } from './types.ts'
+import type { MermaidRenderer, MermaidRenderOptions } from './types.ts'
 
 const SCALE = 2
 const MAX_SIDE = 8192
@@ -206,54 +206,63 @@ async function svgToPng(svg: string): Promise<string> {
   return canvas.toDataURL('image/png')
 }
 
+const DEFAULT_THEME_VARIABLES: Record<string, string> = {
+  background: '#ffffff',
+  primaryColor: '#f8fafc',
+  primaryTextColor: '#1e293b',
+  primaryBorderColor: '#64748b',
+  lineColor: '#475569',
+  secondaryColor: '#f1f5f9',
+  tertiaryColor: '#ffffff',
+  fontFamily:
+    '"PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif',
+  fontSize: '14px',
+}
+
 export function createMermaidRenderer(
   options: CreateMermaidRendererOptions = {},
 ): MermaidRenderer {
   const load = options.loadMermaid ?? defaultLoadMermaid
   let ready: Promise<MermaidApi> | null = null
+  let appliedThemeKey: string | null = null
   let sequence = 0
   const cache = new Map<string, string>()
 
   const getMermaid = (): Promise<MermaidApi> => {
-    ready ??= load()
-      .then((mermaid) => {
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: 'base',
-          themeVariables: {
-            background: '#ffffff',
-            primaryColor: '#f8fafc',
-            primaryTextColor: '#1e293b',
-            primaryBorderColor: '#64748b',
-            lineColor: '#475569',
-            secondaryColor: '#f1f5f9',
-            tertiaryColor: '#ffffff',
-            fontFamily:
-              '"PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif',
-            fontSize: '14px',
-          },
-          htmlLabels: false,
-          flowchart: {
-            htmlLabels: false,
-          },
-          suppressErrorRendering: true,
-        })
-        return mermaid
-      })
-      .catch((error) => {
-        ready = null
-        throw error
-      })
+    ready ??= load().catch((error) => {
+      ready = null
+      throw error
+    })
     return ready
   }
 
-  return async function renderMermaidPng(source: string): Promise<string> {
+  return async function renderMermaidPng(
+    source: string,
+    renderOptions?: MermaidRenderOptions,
+  ): Promise<string> {
+    const themeKey = renderOptions?.themeKey ?? 'default'
     const normalized = normalizeMermaidSource(source)
-    const key = hashSource(normalized)
+    const key = `${themeKey}::${hashSource(normalized)}`
     const cached = cache.get(key)
     if (cached) return cached
     const mermaid = await getMermaid()
+    if (appliedThemeKey !== themeKey) {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        themeVariables: {
+          ...DEFAULT_THEME_VARIABLES,
+          ...renderOptions?.themeVariables,
+        },
+        htmlLabels: false,
+        flowchart: {
+          htmlLabels: false,
+        },
+        suppressErrorRendering: true,
+      })
+      appliedThemeKey = themeKey
+    }
     sequence += 1
     let svg: string
     try {

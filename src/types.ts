@@ -8,13 +8,19 @@ export type PlatformId =
   | 'aliyun-market'
   | 'tencent-market'
 
+export type WechatThemeId = 'editorial' | 'enterprise' | 'geek' | 'forest'
+
 export type ProgressCallback = (stageText: string) => void
 
 export interface EditorHandle {
   getText: () => string
   setHTML: (
     html: string,
-    options?: { markdown?: string; onProgress?: ProgressCallback },
+    options?: {
+      markdown?: string
+      onProgress?: ProgressCallback
+      wechatTheme?: WechatThemeId
+    },
   ) => void | Promise<void>
 }
 
@@ -38,12 +44,22 @@ export interface ArticleResult {
   mermaidErrors: string[]
 }
 
-export type MermaidRenderer = (source: string) => Promise<string>
+export interface MermaidRenderOptions {
+  themeKey?: string
+  themeVariables?: Record<string, string>
+}
+
+export type MermaidRenderer = (
+  source: string,
+  options?: MermaidRenderOptions,
+) => Promise<string>
 
 export interface BuildArticleOptions {
   fallbackTitle?: string
   files?: Map<string, File>
   onProgress?: ProgressCallback
+  mermaidThemeKey?: string
+  mermaidThemeVariables?: Record<string, string>
 }
 
 export type ArticleBuilder = (
@@ -78,5 +94,6 @@ export interface PanelOutcome {
 export interface PanelRunPayload {
   files: File[]
   text: string
+  wechatTheme?: WechatThemeId
   onProgress: ProgressCallback
 }

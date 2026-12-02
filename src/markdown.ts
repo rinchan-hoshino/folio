@@ -178,7 +178,7 @@ export function createArticleBuilder({
 
   return async function buildArticle(
     source: string,
-    { fallbackTitle = '', files = new Map(), onProgress } = {},
+    { fallbackTitle = '', files = new Map(), onProgress, mermaidThemeKey, mermaidThemeVariables } = {},
   ): Promise<ArticleResult> {
     const normalized = String(source ?? '').replace(/\r\n?/g, '\n')
     const tree = markdownParser.parse(normalized)
@@ -189,6 +189,10 @@ export function createArticleBuilder({
     const mermaidCache = new Map<string, string>()
     const fileCache = new Map<File, Promise<string>>()
     const mermaidTotal = countMermaid(tree)
+    const mermaidOptions =
+      mermaidThemeKey || mermaidThemeVariables
+        ? { themeKey: mermaidThemeKey, themeVariables: mermaidThemeVariables }
+        : undefined
     let mermaidIndex = 0
 
     async function transformChildren(parent: Parent): Promise<void> {
@@ -202,7 +206,9 @@ export function createArticleBuilder({
             try {
               let dataUrl = mermaidCache.get(codeNode.value)
               if (!dataUrl) {
-                dataUrl = await renderMermaid(codeNode.value)
+                dataUrl = mermaidOptions
+                  ? await renderMermaid(codeNode.value, mermaidOptions)
+                  : await renderMermaid(codeNode.value)
                 mermaidCache.set(codeNode.value, dataUrl)
               }
               const imgNode: Image = {
