@@ -5,25 +5,12 @@
   xmlns="http://www.w3.org/2000/svg"
 >
   <path
-    d="M 14 8 L 64 8 L 90 34 L 90 90 Q 52 78 14 90 Q 22 49 14 8 Z"
+    d="M 14 8 L 64 8 L 90 34 L 90 66 Q 68 68 66 92 L 14 92 Z"
     fill="#EA580C"
   />
-  <!-- Editorial title bar, full body measure, and closing end-slug (15x 4x4px squares on 4n grid) -->
-  <g fill="#FFFFFF">
-    <rect x="36" y="36" width="4" height="4" />
-    <rect x="40" y="36" width="4" height="4" />
-    <rect x="44" y="36" width="4" height="4" />
-    <rect x="48" y="36" width="4" height="4" />
-    <rect x="36" y="48" width="4" height="4" />
-    <rect x="40" y="48" width="4" height="4" />
-    <rect x="44" y="48" width="4" height="4" />
-    <rect x="48" y="48" width="4" height="4" />
-    <rect x="52" y="48" width="4" height="4" />
-    <rect x="56" y="48" width="4" height="4" />
-    <rect x="36" y="60" width="4" height="4" />
-    <rect x="40" y="60" width="4" height="4" />
-    <rect x="44" y="60" width="4" height="4" />
-    <rect x="48" y="60" width="4" height="4" />
-    <rect x="56" y="60" width="4" height="4" />
-  </g>
+  <!-- Bauhaus codex folio: H1 masthead + 12x12 hollow figure/Mermaid frame + rag-right editorial column (19x 4x4px squares on 4n grid, merged seam-free path) -->
+  <path
+    d="M 32 36 H 56 V 40 H 32 Z M 32 48 H 44 V 60 H 32 Z M 52 48 H 64 V 52 H 52 Z M 36 52 V 56 H 40 V 52 Z M 52 56 H 60 V 60 H 52 Z"
+    fill="#FFFFFF"
+  />
 </svg>
