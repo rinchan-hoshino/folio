@@ -15,6 +15,8 @@ const mermaidPkg = JSON.parse(
 ) as { version: string }
 const mermaidVersion = mermaidPkg.version
 const mermaidSrc = resolve(rootDir, 'node_modules/mermaid/dist/mermaid.min.js')
+const folioIconSvg = await readFile(resolve(rootDir, 'public/favicon.svg'))
+const folioIconDataUri = `data:image/svg+xml;base64,${folioIconSvg.toString('base64')}`
 
 function buildMermaidVendor(): Plugin {
   return {
@@ -53,6 +55,7 @@ export default defineConfig({
         description:
           '把 Markdown、本地图片和 Mermaid 图导入八个内容平台的编辑页。不会自动保存或发布。',
         author: 'RinChan',
+        icon: folioIconDataUri,
         match: [
           'https://zhuanlan.zhihu.com/write*',
           'https://mp.weixin.qq.com/cgi-bin/appmsg*',

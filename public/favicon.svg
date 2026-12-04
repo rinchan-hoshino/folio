@@ -1,0 +1,29 @@
+<svg
+  width="100"
+  height="100"
+  viewBox="0 0 100 100"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <path
+    d="M 14 8 L 64 8 L 90 34 L 90 90 Q 52 78 14 90 Q 22 49 14 8 Z"
+    fill="#EA580C"
+  />
+  <!-- Editorial title bar, full body measure, and closing end-slug (15x 4x4px squares on 4n grid) -->
+  <g fill="#FFFFFF">
+    <rect x="36" y="36" width="4" height="4" />
+    <rect x="40" y="36" width="4" height="4" />
+    <rect x="44" y="36" width="4" height="4" />
+    <rect x="48" y="36" width="4" height="4" />
+    <rect x="36" y="48" width="4" height="4" />
+    <rect x="40" y="48" width="4" height="4" />
+    <rect x="44" y="48" width="4" height="4" />
+    <rect x="48" y="48" width="4" height="4" />
+    <rect x="52" y="48" width="4" height="4" />
+    <rect x="56" y="48" width="4" height="4" />
+    <rect x="36" y="60" width="4" height="4" />
+    <rect x="40" y="60" width="4" height="4" />
+    <rect x="44" y="60" width="4" height="4" />
+    <rect x="48" y="60" width="4" height="4" />
+    <rect x="56" y="60" width="4" height="4" />
+  </g>
+</svg>
