@@ -16,7 +16,7 @@
   "type": "module",
   "dependencies": {
     "mdast-util-to-string": "^4.0.0",
-    "mermaid": "^11.17.2",
+    "mermaid": "^12.4.1",
     "preact": "^11.2.0",
     "rehype-highlight": "^7.0.2",
     "rehype-sanitize": "^6.0.0",
