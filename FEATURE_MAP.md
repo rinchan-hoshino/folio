@@ -19,11 +19,11 @@
 
 ## 线上分发与自动更新真源
 
-- **官方自动更新 / 安装直链**：`https://acv.k-neco.com/tools/folio.user.js`（同时作为 `@updateURL` / `@downloadURL`）
+- **官方自动更新 / 安装直链**：`https://acv.k-neco.com/tools/folio.user.js`（同时作为 `@updateURL` / `@downloadURL`，由 Cloudflare Worker `acv-worker` + R2 桶 `k-neco-archive` 承载）
 - **外置 Mermaid 依赖直链**：`https://acv.k-neco.com/tools/vendor/mermaid-<version>-tm.min.js`（由 `vite.config.ts` 注入 `@require`）
 - **标准发布流程**：
   1. 递增 `package.json` 的 `version`（Tampermonkey 仅在 `@version` 递增时识别新版本升级）。
   2. 在 `/Users/rin/.rin/Projects/folio` 运行 `npm run check` 验证并生成 `dist/folio.user.js` 与 `dist/vendor/mermaid-*-tm.min.js`。
-  3. 执行 `/Users/rin/.rin/Projects/k-lab-operations/bin/deploy archive`（将 `dist/folio.user.js` 与 `dist/vendor/` 同步至 `root@hk.app.k-neco.com:/app/state/archive/files/tools/` 并重载 `archive` 栈）。
+  3. 使用 `wrangler r2 object put`（`--remote`，`--content-type "application/javascript; charset=utf-8"`）将 `dist/folio.user.js` 上传至 `k-neco-archive/tools/folio.user.js`，并将 `dist/vendor/mermaid-<version>-tm.min.js` 上传至 `k-neco-archive/tools/vendor/mermaid-<version>-tm.min.js`。
   4. 发布后用 `curl` 实测确认线上 `@version` 已更新、无旧缓存，且对应 vendor 资源返回 `HTTP 200`。
   5. **禁止直接往聊天发本地 `.user.js` 文件**，始终以官方线上直链交付更新。
