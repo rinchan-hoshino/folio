@@ -33,6 +33,10 @@ assert.match(
 )
 assert.match(bundleCode, /@updateURL\s+https:\/\/acv\.k-neco\.com\/tools\/folio\.user\.js/)
 assert.match(bundleCode, /@downloadURL\s+https:\/\/acv\.k-neco\.com\/tools\/folio\.user\.js/)
+assert.match(bundleCode, /@grant\s+GM_getValue/)
+assert.match(bundleCode, /@grant\s+GM_setValue/)
+assert.match(bundleCode, /@grant\s+GM_addValueChangeListener/)
+assert.match(bundleCode, /@grant\s+GM_removeValueChangeListener/)
 assert.doesNotMatch(bundleCode, /\(0,\s*eval\)/)
 
 const STRICT_CSP =

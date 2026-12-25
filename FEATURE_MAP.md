@@ -8,7 +8,8 @@
 | [src/themes/wechat-themes.ts](src/themes/wechat-themes.ts) | 4 套微信公众号编辑版式主题（纸本暖珀 `editorial`、澄澈企微 `enterprise`、冷岩极客 `geek`、松烟人文 `forest`）、对应 Mermaid `themeVariables` 配色与 `localStorage` 持久化 |
 | [src/mermaid.ts](src/mermaid.ts) | 免 `eval` / 免 CSP 阻断的 `@require` Mermaid 真渲染引擎、脏输入归一化（破折号箭头、单行粘连、斜杠节点引号、`<br/>` 换行）、按主题切换 `themeVariables`、按 `themeKey` 隔离缓存与 `16px` 留白 2x PNG 导出 |
 | [src/mermaid-vendor.ts](src/mermaid-vendor.ts) | 构建期 Tampermonkey 闭包安全补丁（生成 `dist/vendor/mermaid-${version}-tm.min.js`，保证 `globalThis.mermaid` 与 `window.mermaid` 稳定挂载） |
-| [src/panel.tsx](src/panel.tsx) | `Preact` 声明式 Shadow DOM 悬浮胶囊与导入卡片（公众号模式 4 主题纯平分段切换器、拖拽追加/去重、粘贴、进度、多行错误告警、诊断复制） |
+| [src/panel.tsx](src/panel.tsx) | `Preact` 声明式 Shadow DOM 悬浮胶囊与导入卡片（公众号模式 4 主题纯平分段切换器、拖拽追加/去重、粘贴、跨站暂存列表与一键导入/原位二次确认清空、进度、多行错误告警、诊断复制） |
+| [src/stash.ts](src/stash.ts) | 跨 8 平台共享文章暂存层（优先 Tampermonkey `GM_getValue`/`GM_setValue`/`GM_addValueChangeListener` 跨站存储与多标签实时同步，测试环境透明退化至 `localStorage`/内存；支持 H1 标题提取、内容去重置顶、20 条上限淘汰、4 MB 本地配图 Data URL 保留与超限显式提示） |
 | [src/position.ts](src/position.ts) | 面板坐标拖拽、键盘微调与 `localStorage` 按站点持久化 |
 | [src/route.ts](src/route.ts) | Navigation API、`onurlchange` 与可见态兜底路由监听 |
 | [src/dom.ts](src/dom.ts) | 共用 DOM 查找、标题写入、正文回读校验 `assertReadBack`、Vue/React 实例图扫描 |

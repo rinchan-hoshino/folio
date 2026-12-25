@@ -1,6 +1,15 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { attachPanelPosition } from './position.ts'
+import {
+  createDefaultStashStore,
+  filesToStashPayload,
+  formatCharCount,
+  formatStashTime,
+  stashAssetsToFiles,
+  type StashItem,
+  type StashStore,
+} from './stash.ts'
 import { loadWechatTheme, saveWechatTheme, WECHAT_THEMES } from './themes/wechat-themes.ts'
 import type { PanelOutcome, PanelRunPayload, PlatformAdapter, WechatThemeId } from './types.ts'
 
@@ -150,9 +159,11 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
 }
 .drop {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  padding: 18px 12px; border: 1.5px dashed var(--border-strong); border-radius: 10px;
+  padding: 14px 12px; border: 1.5px dashed var(--border-strong); border-radius: 10px;
   background: var(--bg-soft); color: var(--text-sub); text-align: center; cursor: pointer;
-  transition: border-color .15s ease, background .15s ease, color .15s ease;
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .drop-title { font-size: 12.5px; font-weight: 500; color: var(--text); }
@@ -187,6 +198,64 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
   font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.stash {
+  display: flex; flex-direction: column; gap: 6px;
+  padding-top: 10px; border-top: 1px solid var(--border);
+}
+.stash-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px;
+}
+.stash-heading {
+  font-size: 12px; font-weight: 600; color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+.stash-empty {
+  font-size: 11.5px; color: var(--text-muted);
+}
+.stash-clear {
+  font-size: 11.5px; color: var(--text-muted); padding: 2px 6px; border-radius: 5px;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stash-clear:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
+.stash-clear.confirming {
+  color: var(--err-text); background: var(--err-bg); font-weight: 600;
+}
+.stash-clear:disabled { opacity: 0.5; cursor: default; }
+.stash-list {
+  display: flex; flex-direction: column; gap: 4px;
+  max-height: 156px; overflow-y: auto;
+}
+.stash-row {
+  display: flex; align-items: center; gap: 4px;
+  border-radius: 7px; background: var(--bg-soft); border: 1px solid var(--border);
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stash-row:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+.stash-apply {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+  padding: 6px 4px 6px 8px; text-align: left;
+}
+.stash-apply:disabled { opacity: 0.5; cursor: default; }
+.stash-title {
+  font-size: 12.5px; font-weight: 500; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stash-meta {
+  font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.stash-del {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; margin-right: 4px; border-radius: 5px;
+  color: var(--text-muted); font-size: 14px; flex-shrink: 0;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stash-del:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
+.stash-del:disabled { opacity: 0.5; cursor: default; }
+
 .status {
   padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5;
   background: var(--bg-soft); color: var(--text-sub); word-break: break-word;
@@ -200,16 +269,30 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent);
 .go {
   flex: 1; height: 34px; padding: 0 14px; border-radius: 9px;
   background: var(--accent); color: #fff; font-size: 13px; font-weight: 500;
-  transition: background .15s ease, opacity .15s ease;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .go:hover:not(:disabled) { background: var(--accent-hover); }
 .go:disabled { opacity: 0.6; cursor: default; }
+.stash-save {
+  height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+  background: var(--bg-soft); border: 1px solid var(--border); color: var(--text);
+  white-space: nowrap;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.stash-save:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
+.stash-save:disabled { opacity: 0.5; cursor: default; }
 .diag {
   height: 34px; padding: 0 11px; border-radius: 9px; font-size: 12px; font-weight: 500;
   background: var(--bg-soft); border: 1px solid var(--border); color: var(--text-sub);
   white-space: nowrap;
 }
 .diag:hover { background: var(--bg-hover); color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  .drop, .stash-clear, .stash-row, .stash-del, .go, .stash-save { transition: none; }
+}
 
 .diag-text {
   width: 100%; height: 88px; padding: 8px; border-radius: 8px;
@@ -251,6 +334,7 @@ interface PanelAppProps {
   host: HTMLElement
   doc: Document
   initialPlatform: PlatformAdapter
+  stashStore: StashStore
   run: (payload: PanelRunPayload) => Promise<PanelOutcome>
   onReady: (api: {
     open: () => void
@@ -260,7 +344,7 @@ interface PanelAppProps {
   }) => void
 }
 
-function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
+function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: PanelAppProps) {
   const [platform, setPlatform] = useState<PlatformAdapter>(initialPlatform)
   const [isOpen, setIsOpen] = useState(false)
   const [wechatTheme, setWechatTheme] = useState<WechatThemeId>(() =>
@@ -269,6 +353,8 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
   const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
+  const [stashItems, setStashItems] = useState<StashItem[]>(() => stashStore.load())
+  const [confirmClear, setConfirmClear] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [progressText, setProgressText] = useState('')
@@ -285,6 +371,7 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
   const pasteInputRef = useRef<HTMLTextAreaElement>(null)
   const diagTextRef = useRef<HTMLTextAreaElement>(null)
   const hideTimerRef = useRef<number | null>(null)
+  const confirmTimerRef = useRef<number | null>(null)
   const isOpenRef = useRef(isOpen)
   const busyRef = useRef(busy)
   isOpenRef.current = isOpen
@@ -292,18 +379,28 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
 
   const clearHideTimer = () => {
     if (hideTimerRef.current !== null) {
-      window.clearTimeout(hideTimerRef.current)
+      globalThis.clearTimeout(hideTimerRef.current)
       hideTimerRef.current = null
     }
   }
 
+  const resetConfirmClear = () => {
+    if (confirmTimerRef.current !== null) {
+      globalThis.clearTimeout(confirmTimerRef.current)
+      confirmTimerRef.current = null
+    }
+    setConfirmClear(false)
+  }
+
   const open = () => {
     clearHideTimer()
+    setStashItems(stashStore.load())
     setIsOpen(true)
   }
 
   const close = () => {
     clearHideTimer()
+    resetConfirmClear()
     setIsOpen(false)
   }
 
@@ -314,6 +411,18 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
   useEffect(() => {
     onReady({ open, close, setStatus, setPlatform })
   }, [])
+
+  useEffect(() => {
+    setStashItems(stashStore.load())
+    const unsubscribe = stashStore.subscribe((next) => {
+      setStashItems(next)
+      if (!next.length) resetConfirmClear()
+    })
+    return () => {
+      unsubscribe()
+      resetConfirmClear()
+    }
+  }, [stashStore])
 
   useEffect(() => {
     const handles = [gripRef.current, headDragRef.current].filter(
@@ -364,8 +473,14 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
     setPendingFiles((prev) => mergePendingFiles(prev, list))
   }
 
-  const handleImport = async () => {
+  const executeImport = async (
+    files: File[],
+    text: string,
+    options: { autoStash: boolean; clearInputOnOk: boolean },
+  ) => {
     if (busy) return
+    clearHideTimer()
+    resetConfirmClear()
     setBusy(true)
     setProgressText('准备中…')
     setDiagnostic('')
@@ -375,8 +490,8 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
     let outcome: PanelOutcome
     try {
       outcome = await run({
-        files: pendingFiles,
-        text: pasteText,
+        files,
+        text,
         wechatTheme: platform?.id === 'wechat' ? wechatTheme : undefined,
         onProgress: (stageText) => {
           if (stageText) setProgressText(stageText)
@@ -390,9 +505,23 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
       }
     }
 
+    const extraWarnings: string[] = []
+    if (outcome.kind === 'ok' && options.autoStash) {
+      try {
+        const payload = await filesToStashPayload(files, text, doc.defaultView)
+        const saved = stashStore.save(payload)
+        setStashItems(saved.items)
+        if (saved.warning) extraWarnings.push(saved.warning)
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error)
+        if (!/请先拖入/.test(msg)) extraWarnings.push(msg)
+      }
+    }
+
     setBusy(false)
     setProgressText('')
-    const hasWarnings = Boolean(outcome.warnings?.length)
+    const allWarnings = [...(outcome.warnings ?? []), ...extraWarnings]
+    const hasWarnings = allWarnings.length > 0
     const kind =
       outcome.kind === 'error'
         ? 'error'
@@ -403,22 +532,127 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
             : ''
     const prefix = kind === 'ok' ? '✓ ' : ''
     const message = hasWarnings
-      ? `${prefix}${outcome.text}\n${outcome.warnings!.join('\n')}`
+      ? `${prefix}${outcome.text}\n${allWarnings.join('\n')}`
       : `${prefix}${outcome.text}`
     setStatus(message, kind)
     setDiagnostic(outcome.diagnostic ?? '')
 
     if (outcome.kind === 'ok') {
-      setPendingFiles([])
-      setPasteText('')
-      setPasteOpen(false)
+      if (options.clearInputOnOk) {
+        setPendingFiles([])
+        setPasteText('')
+        setPasteOpen(false)
+      }
       if (!hasWarnings) {
-        hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = globalThis.setTimeout(() => {
           setStatus('')
           close()
-        }, 1500)
+        }, 1500) as unknown as number
       }
     }
+  }
+
+  const handleImport = () =>
+    executeImport(pendingFiles, pasteText, { autoStash: true, clearInputOnOk: true })
+
+  const handleStash = async () => {
+    if (busy) return
+    clearHideTimer()
+    resetConfirmClear()
+    setDiagnostic('')
+    setDiagVisible(false)
+
+    try {
+      const hasInput = pendingFiles.length > 0 || pasteText.trim().length > 0
+      if (hasInput) {
+        const payload = await filesToStashPayload(pendingFiles, pasteText, doc.defaultView)
+        const saved = stashStore.save(payload)
+        setStashItems(saved.items)
+        setPendingFiles([])
+        setPasteText('')
+        setPasteOpen(false)
+        if (saved.warning) {
+          setStatus(`已暂存：${saved.item.title}\n${saved.warning}`, 'warn')
+        } else {
+          setStatus(`✓ 已暂存：${saved.item.title}`, 'ok')
+        }
+        return
+      }
+
+      const clipboard = doc.defaultView?.navigator?.clipboard ?? navigator.clipboard
+      if (!clipboard?.readText) {
+        setPasteOpen(true)
+        queueMicrotask(() => pasteInputRef.current?.focus())
+        setStatus('无法直接读取剪贴板，请按 Cmd/Ctrl+V 粘贴后点暂存', 'warn')
+        return
+      }
+
+      let clipText = ''
+      try {
+        clipText = await clipboard.readText()
+      } catch {
+        setPasteOpen(true)
+        queueMicrotask(() => pasteInputRef.current?.focus())
+        setStatus('无法直接读取剪贴板，请按 Cmd/Ctrl+V 粘贴后点暂存', 'warn')
+        return
+      }
+
+      if (!clipText.trim()) {
+        setStatus('剪贴板为空，请先复制或粘贴 Markdown', 'warn')
+        return
+      }
+
+      const saved = stashStore.save({ markdown: clipText })
+      setStashItems(saved.items)
+      if (saved.warning) {
+        setStatus(`已暂存剪贴板：${saved.item.title}\n${saved.warning}`, 'warn')
+      } else {
+        setStatus(`✓ 已暂存剪贴板：${saved.item.title}`, 'ok')
+      }
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), 'error')
+    }
+  }
+
+  const handleApplyStash = (item: StashItem) => {
+    if (busy) return
+    const assetFiles = stashAssetsToFiles(item.assets, doc.defaultView)
+    if (item.sourceName) {
+      const FileCtor =
+        (doc.defaultView as unknown as { File?: typeof File } | null)?.File ?? globalThis.File
+      const mdFile = new FileCtor([item.markdown], item.sourceName, { type: 'text/markdown' })
+      return executeImport([mdFile, ...assetFiles], '', {
+        autoStash: false,
+        clearInputOnOk: false,
+      })
+    }
+    return executeImport(assetFiles, item.markdown, {
+      autoStash: false,
+      clearInputOnOk: false,
+    })
+  }
+
+  const handleRemoveStash = (id: string) => {
+    if (busy) return
+    resetConfirmClear()
+    const next = stashStore.remove(id)
+    setStashItems(next)
+  }
+
+  const handleClearStash = () => {
+    if (busy || !stashItems.length) return
+    if (!confirmClear) {
+      setConfirmClear(true)
+      confirmTimerRef.current = globalThis.setTimeout(() => {
+        confirmTimerRef.current = null
+        setConfirmClear(false)
+      }, 3000) as unknown as number
+      return
+    }
+    resetConfirmClear()
+    const next = stashStore.clear()
+    setStashItems(next)
+    setStatus('✓ 已清空暂存', 'ok')
   }
 
   const handleCopyDiag = async () => {
@@ -596,6 +830,60 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
             onInput={(e) => setPasteText(e.currentTarget.value)}
           />
 
+          <div class="stash">
+            <div class="stash-bar">
+              <span class="stash-heading">
+                {stashItems.length ? `暂存 · ${stashItems.length}` : '暂存'}
+              </span>
+              {stashItems.length ? (
+                <button
+                  class={confirmClear ? 'stash-clear confirming' : 'stash-clear'}
+                  type="button"
+                  disabled={busy}
+                  onClick={handleClearStash}
+                >
+                  {confirmClear ? '确认清空' : '清空'}
+                </button>
+              ) : (
+                <span class="stash-empty">暂无文章</span>
+              )}
+            </div>
+            {stashItems.length > 0 && (
+              <div class="stash-list" role="list" aria-label="暂存文章列表">
+                {stashItems.map((item) => {
+                  const metaParts = [
+                    formatCharCount(item.charCount),
+                    formatStashTime(item.updatedAt),
+                  ]
+                  if (item.assets.length) metaParts.push(`${item.assets.length} 图`)
+                  return (
+                    <div key={item.id} class="stash-row" role="listitem">
+                      <button
+                        class="stash-apply"
+                        type="button"
+                        disabled={busy}
+                        title={item.title}
+                        onClick={() => handleApplyStash(item)}
+                      >
+                        <span class="stash-title">{item.title}</span>
+                        <span class="stash-meta">{metaParts.join(' · ')}</span>
+                      </button>
+                      <button
+                        class="stash-del"
+                        type="button"
+                        disabled={busy}
+                        aria-label={`删除暂存 ${item.title}`}
+                        onClick={() => handleRemoveStash(item.id)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
           <div
             class={status.kind ? `status ${status.kind}` : 'status'}
             role="status"
@@ -612,6 +900,14 @@ function PanelApp({ host, doc, initialPlatform, run, onReady }: PanelAppProps) {
               onClick={handleCopyDiag}
             >
               复制诊断信息
+            </button>
+            <button
+              class="stash-save"
+              type="button"
+              disabled={busy}
+              onClick={handleStash}
+            >
+              暂存
             </button>
             <button class="go" type="button" disabled={busy} onClick={handleImport}>
               {busy ? progressText || '准备中…' : `导入到 ${platformName}`}
@@ -645,15 +941,18 @@ export function mountPanel(
   {
     platform,
     run,
+    stashStore,
   }: {
     platform: PlatformAdapter
     run: (payload: PanelRunPayload) => Promise<PanelOutcome>
+    stashStore?: StashStore
   },
 ): MountedPanel {
   const host = doc.createElement('div')
   host.id = 'rin-folio'
   const root = host.attachShadow({ mode: 'open' })
   doc.body.append(host)
+  const resolvedStashStore = stashStore ?? createDefaultStashStore(doc.defaultView)
 
   let api: {
     open: () => void
@@ -667,6 +966,7 @@ export function mountPanel(
       host={host}
       doc={doc}
       initialPlatform={platform}
+      stashStore={resolvedStashStore}
       run={run}
       onReady={(readyApi) => {
         api = readyApi
