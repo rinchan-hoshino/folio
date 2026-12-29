@@ -18,7 +18,7 @@ assert.ok(
   bundleStat.size < 480 * 1024,
   `dist/folio.user.js size ${bundleStat.size} bytes exceeds 480 KB limit`,
 )
-console.log(`PASS [0/4] dist/folio.user.js size check: ${bundleStat.size} bytes (< 480 KB)`)
+console.log(`PASS [0/5] dist/folio.user.js size check: ${bundleStat.size} bytes (< 480 KB)`)
 
 const bundleCode = await readFile(bundlePath, 'utf8')
 const vendorMermaidCode = await readFile(vendorMermaidPath, 'utf8')
@@ -120,7 +120,7 @@ try {
     await page.locator('#rin-folio').waitFor({ state: 'detached', timeout: 3000 })
     assert.equal(await page.locator('#rin-folio').count(), 0, 'must auto-unmount on leaving edit route')
     await context.close()
-    console.log('PASS [1/4] SPA pushState auto-mount & unmount under strict CSP')
+    console.log('PASS [1/5] SPA pushState auto-mount & unmount under strict CSP')
   }
 
   // 2. Tencent Market React Fiber + wangEditor 3.x + strict-CSP @require Mermaid PNG + rollback + diagnostic
@@ -210,7 +210,7 @@ try {
       '~~~',
     ].join('\n')
 
-    const fileInput = host.locator('input[type="file"]')
+    const fileInput = host.locator('input.drop-file-input')
     await fileInput.setInputFiles([
       { name: 'demo.md', mimeType: 'text/markdown', buffer: Buffer.from(mdContent, 'utf8') },
       { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG_B64, 'base64') },
@@ -246,7 +246,7 @@ try {
     assert.equal(await page.locator('.w-e-text').innerHTML(), editorHtml, 'must preserve previous content on error')
 
     await context.close()
-    console.log('PASS [2/4] Tencent Market + strict-CSP @require Mermaid PNG + rollback')
+    console.log('PASS [2/5] Tencent Market + strict-CSP @require Mermaid PNG + rollback')
   }
 
   // 3. WeChat MP: strict-CSP Mermaid data:image/png export + unlabelled/dirty syntax + editorial theme + error feedback + XSS blocked
@@ -341,7 +341,7 @@ try {
 
     await context.close()
     console.log(
-      'PASS [3/4] WeChat MP strict-CSP Mermaid PNG + paper editorial theme + explicit syntax error warning',
+      'PASS [3/5] WeChat MP strict-CSP Mermaid PNG + paper editorial theme + explicit syntax error warning',
     )
   }
 
@@ -406,7 +406,7 @@ try {
       '```',
     ].join('\n')
 
-    await host.locator('input[type="file"]').setInputFiles([
+    await host.locator('input.drop-file-input').setInputFiles([
       { name: 'zhihu.md', mimeType: 'text/markdown', buffer: Buffer.from(zhihuMd, 'utf8') },
       { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG_B64, 'base64') },
     ])
@@ -420,7 +420,135 @@ try {
     assert.match(receivedMd, /const untouched = "!\[fake\]\(nope\.png\)"/)
 
     await context.close()
-    console.log('PASS [4/4] Zhihu lossless Markdown + image upload + dialog confirm')
+    console.log('PASS [4/5] Zhihu lossless Markdown + image upload + dialog confirm')
+  }
+
+  // 5. Stash UX (dedicated add-to-stash, select/deselect, import selected keeping stash, no auto-stash) + Unified 4-state interaction & drag-out cancel semantics
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const { page, origin } = await setupMockPage(
+      context,
+      'https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit_v2',
+      `<html><body>
+        <input id="title" placeholder="请输入标题" />
+        <div class="ProseMirror" contenteditable="true">从这里开始写正文</div>
+      </body></html>`,
+    )
+    await page.evaluate(() => {
+      window.__mpImports = []
+      window.__MP_Editor_JSAPI__ = {
+        invoke({ apiName, apiParam, sucCb }) {
+          if (apiName === 'mp_editor_set_content') {
+            window.__mpImports.push(apiParam.content)
+            document.querySelector('.ProseMirror').innerHTML = apiParam.content
+            sucCb()
+          }
+        },
+      }
+    })
+    await injectUserscript(page, origin)
+
+    const host = page.locator('#rin-folio')
+    await host.waitFor({ state: 'attached', timeout: 3000 })
+    await host.locator('.toggle').click()
+    await host.locator('.card').waitFor({ state: 'visible' })
+
+    // Empty state & no old .stash-save button
+    assert.equal(await host.locator('.stash-heading').textContent(), '缓存文章')
+    assert.equal(await host.locator('.stash-add').textContent(), '添加到缓存')
+    assert.equal(await host.locator('.stash-save').count(), 0)
+    assert.equal(await host.locator('.go').textContent(), '导入到 微信公众号')
+
+    // Add to stash via dedicated input -> does NOT trigger import or touch dropzone
+    const stashInput = host.locator('input.stash-file-input')
+    await stashInput.setInputFiles([
+      { name: 'only-img.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG_B64, 'base64') },
+    ])
+    await host.locator('.status.error').waitFor({ state: 'visible' })
+    assert.equal(await host.locator('.stash-row').count(), 0)
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
+
+    await stashInput.setInputFiles([
+      {
+        name: 'cached-post.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('# 缓存精选文章\n\n![配图](cover.png)', 'utf8'),
+      },
+      { name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG_B64, 'base64') },
+    ])
+    await host.locator('.status.ok').waitFor({ state: 'visible' })
+    assert.equal(await host.locator('.status.ok').textContent(), '✓ 已缓存「缓存精选文章」')
+    assert.equal(await host.locator('.stash-heading').textContent(), '缓存文章 · 1')
+    assert.equal(await host.locator('.files').isVisible(), false)
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
+
+    // Verify unified pointer cursor on interactive controls
+    const cursors = await host.evaluate((el) => {
+      const root = el.shadowRoot
+      const selectors = ['.close', '.theme-btn', '.drop', '.paste-toggle', '.stash-add', '.stash-clear', '.stash-select', '.stash-del', '.go']
+      return selectors.map((sel) => [sel, window.getComputedStyle(root.querySelector(sel)).cursor])
+    })
+    for (const [sel, cursor] of cursors) {
+      assert.equal(cursor, 'pointer', `${sel} must have cursor: pointer`)
+    }
+
+    // Verify hover & active states change computed styles on .go and .stash-add
+    const goBtn = host.locator('.go')
+    const goDefaultBg = await goBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor)
+    await goBtn.hover()
+    await page.waitForTimeout(200)
+    const goHoverBg = await goBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor)
+    assert.notEqual(goHoverBg, goDefaultBg, '.go hover must change background color')
+
+    // Verify drag-out cancels click on .stash-select (press inside, move outside, release -> NOT selected)
+    const selectBtn = host.locator('.stash-select').first()
+    const selectBox = await selectBtn.boundingBox()
+    assert.ok(selectBox, 'stash-select must have bounding box')
+    await page.mouse.move(selectBox.x + selectBox.width / 2, selectBox.y + selectBox.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(60)
+    await page.mouse.move(selectBox.x - 40, selectBox.y - 40)
+    await page.mouse.up()
+    await page.waitForTimeout(50)
+    assert.equal(await selectBtn.getAttribute('aria-pressed'), 'false', 'drag-out must cancel selection')
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
+
+    // Click .stash-select -> selects ONLY, does NOT import
+    await selectBtn.click()
+    assert.equal(await selectBtn.getAttribute('aria-pressed'), 'true')
+    assert.equal(await host.locator('.go').textContent(), '导入选中 · 微信公众号')
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
+
+    // Click .stash-select again -> deselects
+    await selectBtn.click()
+    assert.equal(await selectBtn.getAttribute('aria-pressed'), 'false')
+    assert.equal(await host.locator('.go').textContent(), '导入到 微信公众号')
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
+
+    // Select again + click .go -> imports selected article AND keeps it in stash
+    await selectBtn.click()
+    await goBtn.click()
+    await host.locator('.status.ok').waitFor({ state: 'visible', timeout: 10000 })
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 1)
+    assert.equal(await page.locator('#title').inputValue(), '缓存精选文章')
+    await host.locator('.toggle').click()
+    await host.locator('.card').waitFor({ state: 'visible' })
+    assert.equal(await host.locator('.stash-row').count(), 1, 'imported stash item must remain in stash')
+
+    // Normal import must NOT auto-stash
+    await host.locator('.paste-toggle').click()
+    await host.locator('.paste-input').fill('# 一次性直导\n\n不应自动进缓存')
+    assert.equal(await host.locator('.go').textContent(), '导入到 微信公众号')
+    await goBtn.click()
+    await host.locator('.status.ok').waitFor({ state: 'visible', timeout: 10000 })
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 2)
+    await host.locator('.toggle').click()
+    await host.locator('.card').waitFor({ state: 'visible' })
+    assert.equal(await host.locator('.stash-row').count(), 1, 'normal import must NOT auto-stash')
+    assert.equal(await host.locator('.stash-title').textContent(), '缓存精选文章')
+
+    await context.close()
+    console.log('PASS [5/5] Stash UX + unified 4-state interaction & drag-out cancel semantics')
   }
 } finally {
   await browser.close()

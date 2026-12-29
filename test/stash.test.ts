@@ -218,7 +218,7 @@ describe('panel stash UI interactions', () => {
     vi.useRealTimers()
   })
 
-  it('supports direct stash, auto-stash on import, one-click apply, single delete, and 2-step clear', async () => {
+  it('supports dedicated add-to-stash, select/deselect without auto-import, import-selected keeping stash, no auto-stash on normal import, delete, and 2-step clear', async () => {
     const dom = new JSDOM('<!doctype html><html><body></body></html>', {
       url: 'https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit_v2',
     })
@@ -229,6 +229,12 @@ describe('panel stash UI interactions', () => {
 
     const receivedPayloads: PanelRunPayload[] = []
     const store = createStashStore(createMemoryStashBackend())
+    const win = dom.window as unknown as Window & { File: typeof File; Event: typeof Event }
+
+    const dispatchFiles = (input: HTMLInputElement, files: File[]) => {
+      Object.defineProperty(input, 'files', { value: files, configurable: true })
+      input.dispatchEvent(new win.Event('change', { bubbles: true }))
+    }
 
     try {
       const panel = mountPanel(dom.window.document, {
@@ -243,57 +249,112 @@ describe('panel stash UI interactions', () => {
       await new Promise((r) => setTimeout(r, 0))
 
       const root = panel.host.shadowRoot!
-      expect(root.querySelector('.stash-empty')?.textContent).toBe('暂无文章')
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章')
+      expect(root.querySelector('.stash-add')?.textContent).toBe('添加到缓存')
       expect(root.querySelector('.stash-clear')).toBeNull()
+      expect(root.querySelector('.stash-save')).toBeNull()
+      expect(root.querySelector('.go')?.textContent).toBe('导入到 微信公众号')
 
-      const EventCtor = (dom.window as unknown as { Event: typeof Event }).Event
-      // 1. Direct stash from paste textarea
-      root.querySelector<HTMLButtonElement>('.paste-toggle')!.click()
-      await new Promise((r) => setTimeout(r, 0))
-      const textarea = root.querySelector<HTMLTextAreaElement>('.paste-input')!
-      textarea.value = '# 第一篇暂存稿\n\n直接暂存不导入'
-      textarea.dispatchEvent(new EventCtor('input', { bubbles: true }))
-      await new Promise((r) => setTimeout(r, 0))
+      const stashInput = root.querySelector<HTMLInputElement>('input.stash-file-input')!
+      const imgFile = new win.File([Buffer.from(TINY_PNG_B64, 'base64')], 'a.png', {
+        type: 'image/png',
+      })
 
-      root.querySelector<HTMLButtonElement>('.stash-save')!.click()
-      await new Promise((r) => setTimeout(r, 0))
-      expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
-      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇暂存稿')
+      // 1. Adding only an image without .md shows error and does not import or stash
+      dispatchFiles(stashInput, [imgFile])
+      await new Promise((r) => setTimeout(r, 20))
+      expect(root.querySelector('.status.error')?.textContent).toMatch(/\.md/)
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(0)
       expect(receivedPayloads).toHaveLength(0)
 
-      // 2. Auto-stash on normal import
-      root.querySelector<HTMLButtonElement>('.paste-toggle')!.click()
-      await new Promise((r) => setTimeout(r, 0))
-      const textarea2 = root.querySelector<HTMLTextAreaElement>('.paste-input')!
-      textarea2.value = '# 第二篇导入稿\n\n导入时自动暂存'
-      textarea2.dispatchEvent(new EventCtor('input', { bubbles: true }))
-      await new Promise((r) => setTimeout(r, 0))
+      // 2. Adding .md + image saves to stash without touching pendingFiles or importing
+      const mdFile = new win.File(['# 第一篇缓存稿\n\n![图](a.png)'], 'first.md', {
+        type: 'text/markdown',
+      })
+      dispatchFiles(stashInput, [mdFile, imgFile])
+      await new Promise((r) => setTimeout(r, 20))
+      expect(root.querySelector('.status.ok')?.textContent).toBe('✓ 已缓存「第一篇缓存稿」')
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章 · 1')
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
+      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇缓存稿')
+      expect(root.querySelector('.files')?.hasAttribute('hidden')).toBe(true)
+      expect(receivedPayloads).toHaveLength(0)
 
+      // 3. Clicking stash list item only toggles selection (never imports)
+      const selectBtn = root.querySelector<HTMLButtonElement>('.stash-select')!
+      expect(selectBtn.getAttribute('aria-pressed')).toBe('false')
+      selectBtn.click()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(selectBtn.getAttribute('aria-pressed')).toBe('true')
+      expect(root.querySelector('.stash-row')?.classList.contains('selected')).toBe(true)
+      expect(root.querySelector('.go')?.textContent).toBe('导入选中 · 微信公众号')
+      expect(receivedPayloads).toHaveLength(0)
+
+      // Clicking same item again deselects it
+      selectBtn.click()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(selectBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(root.querySelector('.stash-row')?.classList.contains('selected')).toBe(false)
+      expect(root.querySelector('.go')?.textContent).toBe('导入到 微信公众号')
+      expect(receivedPayloads).toHaveLength(0)
+
+      // 4. Select again & click primary button -> imports selected stash AND keeps it in stash
+      selectBtn.click()
+      await new Promise((r) => setTimeout(r, 0))
       root.querySelector<HTMLButtonElement>('.go')!.click()
       await new Promise((r) => setTimeout(r, 20))
       expect(receivedPayloads).toHaveLength(1)
-      expect(root.querySelectorAll('.stash-row')).toHaveLength(2)
-      expect(root.querySelectorAll('.stash-title')[0]?.textContent).toBe('第二篇导入稿')
+      expect(receivedPayloads[0].files.map((f) => f.name)).toEqual(['first.md', 'a.png'])
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
 
-      // 3. Switch platform & click stashed item -> triggers full import pipeline
+      // Switch platform -> still selected, ready to import to Zhihu
       panel.setPlatform(zhihu)
       panel.open()
       await new Promise((r) => setTimeout(r, 0))
-      root.querySelectorAll<HTMLButtonElement>('.stash-apply')[1].click()
+      expect(root.querySelector('.go')?.textContent).toBe('导入选中 · 知乎专栏')
+      root.querySelector<HTMLButtonElement>('.go')!.click()
       await new Promise((r) => setTimeout(r, 20))
       expect(receivedPayloads).toHaveLength(2)
-      expect(receivedPayloads[1].text).toBe('# 第一篇暂存稿\n\n直接暂存不导入')
       expect(receivedPayloads[1].wechatTheme).toBeUndefined()
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
 
-      // 4. Single item delete
+      // 5. Normal import clears selection when typing/dropping and does NOT auto-stash
       panel.open()
       await new Promise((r) => setTimeout(r, 0))
+      root.querySelector<HTMLButtonElement>('.paste-toggle')!.click()
+      await new Promise((r) => setTimeout(r, 0))
+      const textarea = root.querySelector<HTMLTextAreaElement>('.paste-input')!
+      textarea.value = '# 普通直导文章\n\n不自动进缓存'
+      textarea.dispatchEvent(new win.Event('input', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(root.querySelector('.go')?.textContent).toBe('导入到 知乎专栏')
+
+      root.querySelector<HTMLButtonElement>('.go')!.click()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(receivedPayloads).toHaveLength(3)
+      expect(receivedPayloads[2].text).toBe('# 普通直导文章\n\n不自动进缓存')
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
+      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇缓存稿')
+
+      // 6. Add second stash, delete selected item clears selection, then 2-step clear
+      panel.open()
+      await new Promise((r) => setTimeout(r, 0))
+      const mdFile2 = new win.File(['# 第二篇缓存稿\n\n正文'], 'second.md', {
+        type: 'text/markdown',
+      })
+      dispatchFiles(stashInput, [mdFile2])
+      await new Promise((r) => setTimeout(r, 20))
+      expect(root.querySelectorAll('.stash-row')).toHaveLength(2)
+
+      root.querySelectorAll<HTMLButtonElement>('.stash-select')[0].click()
+      await new Promise((r) => setTimeout(r, 0))
+      expect(root.querySelector('.go')?.textContent).toBe('导入选中 · 知乎专栏')
+
       root.querySelectorAll<HTMLButtonElement>('.stash-del')[0].click()
       await new Promise((r) => setTimeout(r, 0))
       expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
-      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇暂存稿')
+      expect(root.querySelector('.go')?.textContent).toBe('导入到 知乎专栏')
 
-      // 5. Two-step clear confirmation (no window.confirm)
       const clearBtn = root.querySelector<HTMLButtonElement>('.stash-clear')!
       expect(clearBtn.textContent).toBe('清空')
       clearBtn.click()
@@ -305,7 +366,8 @@ describe('panel stash UI interactions', () => {
       clearBtn.click()
       await new Promise((r) => setTimeout(r, 0))
       expect(root.querySelectorAll('.stash-row')).toHaveLength(0)
-      expect(root.querySelector('.stash-empty')?.textContent).toBe('暂无文章')
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章')
+      expect(root.querySelector('.stash-clear')).toBeNull()
 
       panel.destroy()
     } finally {
@@ -314,7 +376,7 @@ describe('panel stash UI interactions', () => {
     }
   })
 
-  it('resets clear confirmation after 3 seconds and syncs external store updates live', async () => {
+  it('resets clear confirmation after 3 seconds and clears selection when cross-tab sync removes selected item', async () => {
     vi.useFakeTimers()
     const dom = new JSDOM('<!doctype html><html><body></body></html>', {
       url: 'https://zhuanlan.zhihu.com/write',
@@ -351,6 +413,10 @@ describe('panel stash UI interactions', () => {
       await vi.advanceTimersByTimeAsync(0)
 
       const root = panel.host.shadowRoot!
+      root.querySelector<HTMLButtonElement>('.stash-select')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.querySelector('.go')?.textContent).toBe('导入选中 · 知乎专栏')
+
       const clearBtn = root.querySelector<HTMLButtonElement>('.stash-clear')!
       clearBtn.click()
       await vi.advanceTimersByTimeAsync(0)
@@ -359,7 +425,7 @@ describe('panel stash UI interactions', () => {
       await vi.advanceTimersByTimeAsync(3000)
       expect(clearBtn.textContent).toBe('清空')
 
-      // Simulate external cross-tab GM update
+      // Simulate external cross-tab GM update replacing the item
       const synced = JSON.stringify([
         {
           id: 'sync-1',
@@ -374,6 +440,7 @@ describe('panel stash UI interactions', () => {
       for (const cb of remoteCallbacks) cb(synced)
       await vi.advanceTimersByTimeAsync(0)
       expect(root.querySelector('.stash-title')?.textContent).toBe('其他标签页同步来的文章')
+      expect(root.querySelector('.go')?.textContent).toBe('导入到 知乎专栏')
 
       panel.destroy()
     } finally {
