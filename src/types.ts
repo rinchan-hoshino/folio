@@ -81,7 +81,6 @@ export interface ImportResult {
   missing: string[]
   mermaidErrors: string[]
   titleMissing: boolean
-  titleUnsupported: boolean
 }
 
 export interface PanelOutcome {

@@ -20,7 +20,6 @@ function setPressed(el: HTMLElement, pressed: boolean): void {
 }
 
 export interface ReleaseActionController {
-  hasActivePress: () => boolean
   destroy: () => void
 }
 
@@ -177,7 +176,6 @@ export function attachReleaseActions(root: ShadowRoot, doc: Document): ReleaseAc
   doc.addEventListener('keydown', onKeyDown, true)
 
   return {
-    hasActivePress: () => active !== null || keyPressedEl !== null,
     destroy() {
       clearSuppressed()
       onWindowBlur()

@@ -7,7 +7,7 @@ The bundled userscript (`dist/folio.user.js`) includes these runtime dependencie
 - [stylis](https://github.com/thysultan/stylis), MIT License
 - [highlight.js](https://highlightjs.org/), BSD-3-Clause License
 
-Lazy-loaded external vendor asset (copied to `dist/vendor/mermaid-${version}.min.js`, not inlined into `dist/folio.user.js`):
+Preloaded external vendor asset (generated at `dist/vendor/mermaid-${version}-tm.min.js` and loaded via `@require`, not inlined into `dist/folio.user.js`):
 
 - [Mermaid 11.17.2](https://github.com/mermaid-js/mermaid), MIT License
 

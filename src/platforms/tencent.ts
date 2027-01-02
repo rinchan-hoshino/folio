@@ -1,6 +1,7 @@
-import { collectOpenRoots, isUsable, scanFrameworkInstances, squash } from '../dom.ts'
+import { collectOpenRoots, scanFrameworkInstances, squash } from '../dom.ts'
 import type { PlatformAdapter, ProgressCallback } from '../types.ts'
-import { hostMatches } from './shared.ts'
+import { dataUrlToFile } from '../utils.ts'
+import { findVisibleEditors, hostMatches, normalizedLabel } from './shared.ts'
 
 const UPLOAD_TIMEOUT_MS = 30_000
 
@@ -37,10 +38,6 @@ export interface WangEditorInstance {
       ) => void
     }
   }
-}
-
-function normalizedLabel(element: Element): string {
-  return element.textContent?.replace(/\s+/g, '').replace(/^[*＊]+|[：:*＊]+$/g, '') ?? ''
 }
 
 function isFormItemBoundary(element: Element): boolean {
@@ -92,9 +89,7 @@ function isAssociatedLabel(label: Element, editor: Element): boolean {
 export function findTencentDetailEditor(doc: Document): HTMLElement {
   const matches = new Set<HTMLElement>()
   for (const root of collectOpenRoots(doc)) {
-    const editors = [...root.querySelectorAll<HTMLElement>('.w-e-text[contenteditable="true"]')].filter(
-      isUsable,
-    )
+    const editors = findVisibleEditors(root, '.w-e-text[contenteditable="true"]')
     for (const editor of editors.filter(isDetailEditor)) matches.add(editor)
     const labels = [...root.querySelectorAll('label, span, div')].filter(
       (element) =>
@@ -134,27 +129,11 @@ function uploadedUrl(win: Window, source: unknown): string | null {
   }
 }
 
-function dataUrlToFile(win: Window, source: string, name: string): File {
-  const match = source.match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i)
-  if (!match) throw new Error('腾讯云市场：内嵌图片不是有效的 Base64 图片')
-  const binary = win.atob(match[2])
-  const winTyped = win as unknown as {
-    Uint8Array: typeof Uint8Array
-    Blob: typeof Blob
-    File: typeof File
-  }
-  const bytes = winTyped.Uint8Array.from(binary, (c) => c.charCodeAt(0))
-  const type = match[1].toLowerCase()
-  const ext = type.split('/')[1] === 'jpeg' ? 'jpg' : type.split('/')[1]
-  return new winTyped.File([new winTyped.Blob([bytes], { type })], `${name}.${ext}`, { type })
-}
-
 function uploadOne(
   win: Window,
   nativeEditor: WangEditorInstance,
   file: File,
   index: number,
-  signal: AbortSignal | null,
 ): Promise<string> {
   const config = nativeEditor.config ?? {}
   if (typeof config.customUploadImg !== 'function' && !config.uploadImgServer) {
@@ -175,7 +154,6 @@ function uploadOne(
       if (settled) return
       settled = true
       win.clearTimeout(timer)
-      signal?.removeEventListener('abort', onAbort)
       if (error) {
         request?.abort()
         reject(error)
@@ -183,24 +161,18 @@ function uploadOne(
         resolve(url ?? '')
       }
     }
-    const onAbort = () => finish(new Error('页面已切换，已停止导入'))
     const fail = () =>
-      finish(new Error(`腾讯云市场：第 ${index + 1} 张图片上传失败，原文未改动；请重试`))
+      finish(new Error(`腾讯云市场：第 ${index + 1} 张图片上传失败，原文未改动，请重试`))
     const timer = win.setTimeout(
       () => finish(new Error(`腾讯云市场：第 ${index + 1} 张内嵌图片上传超时，原文未改动`)),
       UPLOAD_TIMEOUT_MS,
     )
-    signal?.addEventListener('abort', onAbort, { once: true })
     const receiveUrl = (source: string) => {
       if (settled) return
       const url = uploadedUrl(win, source)
       finish(url ? null : new Error('腾讯云市场：图片上传未返回有效地址，原文未改动'), url)
     }
     try {
-      if (signal?.aborted) {
-        onAbort()
-        return
-      }
       if (typeof config.customUploadImg === 'function') {
         const res = config.customUploadImg([file], receiveUrl)
         if (res && typeof res.catch === 'function') res.catch(fail)
@@ -293,8 +265,14 @@ async function uploadEmbeddedImages(
   const uploaded = new Map<string, string>()
   for (const [i, source] of uniqueSources.entries()) {
     onProgress?.(`上传图片 ${i + 1}/${uniqueSources.length}…`)
-    const file = dataUrlToFile(win, source, `folio-${i + 1}`)
-    uploaded.set(source, await uploadOne(win, nativeEditor, file, i, null))
+    const file = dataUrlToFile(
+      win,
+      source,
+      `folio-${i + 1}`,
+      '腾讯云市场：内嵌图片格式无效，请检查图片来源',
+      { appendExt: true },
+    )
+    uploaded.set(source, await uploadOne(win, nativeEditor, file, i))
   }
   for (const image of images) {
     const source = image.getAttribute('src')?.trim() ?? ''
@@ -346,7 +324,7 @@ const tencent: PlatformAdapter = {
         const previous = editor.innerHTML
         const prepared = await uploadEmbeddedImages(win, nativeEditor, html, onProgress)
         if (editor.innerHTML !== previous) {
-          throw new Error('腾讯云市场：上传期间正文发生变化，已停止导入；请重试')
+          throw new Error('腾讯云市场：上传期间正文有变动，已停止导入，请重试')
         }
         onProgress?.('写入正文…')
         try {

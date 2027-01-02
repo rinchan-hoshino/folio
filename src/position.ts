@@ -141,7 +141,27 @@ export function attachPanelPosition(
     })
   }
 
-  listen(win, 'resize', onMove)
+  function clampToViewport(): void {
+    const rect = host.getBoundingClientRect()
+    const { width, height } = bounds()
+    if (rect.width > 0 && rect.height > 0) {
+      const clampedLeft = Math.max(MARGIN, Math.min(rect.left, MARGIN + width))
+      const clampedTop = Math.max(MARGIN, Math.min(rect.top, MARGIN + height))
+      position = {
+        x: width ? clamp((clampedLeft - MARGIN) / width) : 0,
+        y: height ? clamp((clampedTop - MARGIN) / height) : 0,
+      }
+    } else {
+      position = {
+        x: clamp(position.x),
+        y: clamp(position.y),
+      }
+    }
+    apply()
+    onMove()
+  }
+
+  listen(win, 'resize', clampToViewport)
   apply()
 
   return {

@@ -84,8 +84,8 @@ describe('defaultLoadMermaid & createMermaidRenderer', () => {
     vi.restoreAllMocks()
   })
 
-  it('loads pre-attached @require mermaid from globalThis and throws actionable message when missing', async () => {
-    await expect(defaultLoadMermaid()).rejects.toThrow(/篡改猴.*@require/)
+  it('loads pre-attached mermaid from globalThis and throws actionable message when missing', async () => {
+    await expect(defaultLoadMermaid()).rejects.toThrow(/未加载图表组件.*篡改猴/)
 
     const mockApi: MermaidApi = {
       initialize: vi.fn(),

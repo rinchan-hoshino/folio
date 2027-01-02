@@ -249,8 +249,8 @@ describe('panel stash UI interactions', () => {
       await new Promise((r) => setTimeout(r, 0))
 
       const root = panel.host.shadowRoot!
-      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章')
-      expect(root.querySelector('.stash-add')?.textContent).toBe('添加到缓存')
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('暂存文章')
+      expect(root.querySelector('.stash-add')?.textContent).toBe('添加到暂存')
       expect(root.querySelector('.stash-clear')).toBeNull()
       expect(root.querySelector('.stash-save')).toBeNull()
       expect(root.querySelector('.go')?.textContent).toBe('导入到 微信公众号')
@@ -268,15 +268,16 @@ describe('panel stash UI interactions', () => {
       expect(receivedPayloads).toHaveLength(0)
 
       // 2. Adding .md + image saves to stash without touching pendingFiles or importing
-      const mdFile = new win.File(['# 第一篇缓存稿\n\n![图](a.png)'], 'first.md', {
+      const mdFile = new win.File(['# 第一篇暂存稿\n\n![图](a.png)'], 'first.md', {
         type: 'text/markdown',
       })
       dispatchFiles(stashInput, [mdFile, imgFile])
-      await new Promise((r) => setTimeout(r, 20))
-      expect(root.querySelector('.status.ok')?.textContent).toBe('✓ 已缓存「第一篇缓存稿」')
-      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章 · 1')
+      await vi.waitFor(() => {
+        expect(root.querySelector('.status.ok')?.textContent).toBe('✓ 已暂存「第一篇暂存稿」')
+      })
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('暂存文章 · 1')
       expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
-      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇缓存稿')
+      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇暂存稿')
       expect(root.querySelector('.files')?.hasAttribute('hidden')).toBe(true)
       expect(receivedPayloads).toHaveLength(0)
 
@@ -334,12 +335,12 @@ describe('panel stash UI interactions', () => {
       expect(receivedPayloads).toHaveLength(3)
       expect(receivedPayloads[2].text).toBe('# 普通直导文章\n\n不自动进缓存')
       expect(root.querySelectorAll('.stash-row')).toHaveLength(1)
-      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇缓存稿')
+      expect(root.querySelector('.stash-title')?.textContent).toBe('第一篇暂存稿')
 
       // 6. Add second stash, delete selected item clears selection, then 2-step clear
       panel.open()
       await new Promise((r) => setTimeout(r, 0))
-      const mdFile2 = new win.File(['# 第二篇缓存稿\n\n正文'], 'second.md', {
+      const mdFile2 = new win.File(['# 第二篇暂存稿\n\n正文'], 'second.md', {
         type: 'text/markdown',
       })
       dispatchFiles(stashInput, [mdFile2])
@@ -366,7 +367,7 @@ describe('panel stash UI interactions', () => {
       clearBtn.click()
       await new Promise((r) => setTimeout(r, 0))
       expect(root.querySelectorAll('.stash-row')).toHaveLength(0)
-      expect(root.querySelector('.stash-heading')?.textContent).toBe('缓存文章')
+      expect(root.querySelector('.stash-heading')?.textContent).toBe('暂存文章')
       expect(root.querySelector('.stash-clear')).toBeNull()
 
       panel.destroy()
@@ -441,6 +442,45 @@ describe('panel stash UI interactions', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(root.querySelector('.stash-title')?.textContent).toBe('其他标签页同步来的文章')
       expect(root.querySelector('.go')?.textContent).toBe('导入到 知乎专栏')
+
+      panel.destroy()
+    } finally {
+      ;(globalThis as Record<string, unknown>).window = prevWin
+      ;(globalThis as Record<string, unknown>).document = prevDoc
+    }
+  })
+
+  it('keeps panel open on outside pointerdown when an error alert is visible', async () => {
+    const dom = new JSDOM('<!doctype html><html><body><div id="outside">out</div></body></html>', {
+      url: 'https://zhuanlan.zhihu.com/write',
+    })
+    const prevWin = globalThis.window
+    const prevDoc = globalThis.document
+    ;(globalThis as Record<string, unknown>).window = dom.window
+    ;(globalThis as Record<string, unknown>).document = dom.window.document
+
+    try {
+      const panel = mountPanel(dom.window.document, {
+        platform: zhihu,
+        stashStore: createStashStore(createMemoryStashBackend()),
+        run: async () => ({ kind: 'error', text: '导入失败提示', diagnostic: '{"ok":false}' }),
+      })
+      panel.open()
+      await new Promise((r) => setTimeout(r, 0))
+
+      const root = panel.host.shadowRoot!
+      root.querySelector<HTMLButtonElement>('.go')!.click()
+      await new Promise((r) => setTimeout(r, 20))
+
+      const card = root.querySelector('.card')!
+      expect(card.hasAttribute('hidden')).toBe(false)
+      expect(root.querySelector('.status.error')?.getAttribute('role')).toBe('alert')
+
+      const EventCtor = (dom.window as unknown as { Event: typeof Event }).Event
+      const outside = dom.window.document.getElementById('outside')!
+      outside.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, composed: true }))
+      await new Promise((r) => setTimeout(r, 0))
+      expect(card.hasAttribute('hidden')).toBe(false)
 
       panel.destroy()
     } finally {

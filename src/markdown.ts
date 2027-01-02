@@ -27,23 +27,17 @@ import remarkRehype from 'remark-rehype'
 import remarkStringify from 'remark-stringify'
 import { unified } from 'unified'
 import type { ArticleBuilder, ArticleResult, MermaidRenderer } from './types.ts'
+import { getMermaidFirstLine, MERMAID_HEADER, readFileAsDataUrl, SAFE_DATA_IMAGE } from './utils.ts'
 
 const REMOTE_OR_INLINE = /^(https?:|data:)/i
 const MERMAID_LANG = /^mermaid(?:\s|$)/i
 const PLAIN_LANG = /^(?:plain|plaintext|text)?$/i
-const MERMAID_HEADER =
-  /^(?:(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b|(?:sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|mindmap|timeline|journey|gitGraph|quadrantChart|xychart-beta)\b)/
-const SAFE_DATA_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i
 
 export function isMermaidCodeBlock(lang: string | null | undefined, value: string): boolean {
   const trimmedLang = (lang ?? '').trim()
   if (MERMAID_LANG.test(trimmedLang)) return true
   if (!PLAIN_LANG.test(trimmedLang)) return false
-  const stripped = String(value ?? '')
-    .replace(/\r\n?/g, '\n')
-    .replace(/^(?:\s|%%\{[\s\S]*?\}%%)+/, '')
-  const firstLine = stripped.split('\n', 1)[0]?.trim() ?? ''
-  return MERMAID_HEADER.test(firstLine)
+  return MERMAID_HEADER.test(getMermaidFirstLine(value))
 }
 
 const SANITIZE_SCHEMA = {
@@ -117,13 +111,7 @@ export function findFile(files: Map<string, File>, src: string): File | null {
 function readAsDataUrl(win: Window, file: File, cache: Map<File, Promise<string>>): Promise<string> {
   const existing = cache.get(file)
   if (existing) return existing
-  const promise = new Promise<string>((resolve, reject) => {
-    const FileReaderCtor = (win as unknown as { FileReader: typeof FileReader }).FileReader
-    const reader = new FileReaderCtor()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => reject(reader.error ?? new Error(`读取图片失败：${file.name}`))
-    reader.readAsDataURL(file)
-  })
+  const promise = readFileAsDataUrl(file, win)
   cache.set(file, promise)
   return promise
 }
@@ -146,24 +134,29 @@ function extractFirstH1(tree: Root, fallbackTitle: string): string {
   )
   if (h1Index === -1) return fallbackTitle
   const [heading] = tree.children.splice(h1Index, 1)
-  return mdastToString(heading).trim() || fallbackTitle
+  return mdastToString(heading).replace(/\s+/g, ' ').trim() || fallbackTitle
 }
 
-export function splitTitle(
-  markdown: string,
-  fallbackTitle = '',
-): { title: string; markdown: string } {
+export function extractMarkdownTitle(markdown: string, fallbackTitle = ''): string {
   const normalized = String(markdown ?? '').replace(/\r\n?/g, '\n')
   const tree = markdownParser.parse(normalized)
-  const h1Index = tree.children.findIndex(
-    (node) => node.type === 'heading' && node.depth === 1,
-  )
-  if (h1Index === -1) return { title: fallbackTitle, markdown: normalized }
-  const title = extractFirstH1(tree, fallbackTitle)
-  return {
-    title,
-    markdown: markdownSerializer.stringify(tree),
+  const h1Node = tree.children.find((node) => node.type === 'heading' && node.depth === 1)
+  if (h1Node) {
+    const h1 = mdastToString(h1Node).replace(/\s+/g, ' ').trim()
+    if (h1) return h1
   }
+
+  const cleanFallback = fallbackTitle.trim()
+  if (cleanFallback) return cleanFallback
+
+  for (const node of tree.children) {
+    if (node.type === 'code' || node.type === 'html' || node.type === 'thematicBreak') continue
+    const text = mdastToString(node).replace(/\s+/g, ' ').trim()
+    if (text) {
+      return text.length > 48 ? `${text.slice(0, 48)}…` : text
+    }
+  }
+  return '未命名文章'
 }
 
 export function createArticleBuilder({
@@ -225,7 +218,7 @@ export function createArticleBuilder({
               continue
             } catch (error) {
               const rawMsg = error instanceof Error ? error.message : String(error)
-              const isMissingEngine = /未检测到\s*Mermaid/.test(rawMsg)
+              const isMissingEngine = /未加载图表组件|未检测到\s*Mermaid/.test(rawMsg)
               const compact = rawMsg
                 .replace(/^Mermaid\s*语法错误[：:]\s*/i, '')
                 .replace(/\s+/g, ' ')

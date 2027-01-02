@@ -1,6 +1,6 @@
 import { squash, waitMs } from '../dom.ts'
 import type { PlatformAdapter, ProgressCallback } from '../types.ts'
-import { hostMatches } from './shared.ts'
+import { hostMatches, normalizedLabel } from './shared.ts'
 
 const LABELS = ['产品详情', '商品详情']
 const UPLOAD_TIMEOUT_MS = 30_000
@@ -27,10 +27,6 @@ interface CkUploadEvent {
   }
 }
 
-function normalizedLabel(element: Element): string {
-  return element.textContent?.replace(/\s+/g, '').replace(/^[*＊]+|[：:*＊]+$/g, '') ?? ''
-}
-
 export function findAliyunDetailEditor(doc: Document, win: Window): CkEditorInstance {
   const label = [...doc.querySelectorAll('label')].find((element) =>
     LABELS.includes(normalizedLabel(element)),
@@ -47,7 +43,7 @@ export function findAliyunDetailEditor(doc: Document, win: Window): CkEditorInst
     ? ckInstances?.[instanceClass.replace(/^cke_editor_/, '')]
     : undefined
   if (!label || !formItem || !wrapper || !editor) {
-    throw new Error('阿里云市场：未找到“产品详情”CKEditor 实例')
+    throw new Error('阿里云市场：未找到“产品详情”编辑框')
   }
   const required = [
     'getData',
@@ -59,7 +55,7 @@ export function findAliyunDetailEditor(doc: Document, win: Window): CkEditorInst
   ] as const
   for (const name of required) {
     if (typeof editor[name] !== 'function') {
-      throw new Error('阿里云市场：产品详情 CKEditor 接口不完整')
+      throw new Error('阿里云市场：产品详情编辑框尚未就绪，请刷新重试')
     }
   }
   if (!editor.editable() || editor.readOnly || (editor.mode && editor.mode !== 'wysiwyg')) {
@@ -204,7 +200,7 @@ const aliyun: PlatformAdapter = {
           } catch (restoreError) {
             throw new AggregateError(
               [error, restoreError],
-              '阿里云市场：导入失败且无法恢复原产品详情；请刷新页面且不要保存',
+              '阿里云市场：导入失败且无法恢复原稿，请刷新且勿保存',
               { cause: restoreError },
             )
           }

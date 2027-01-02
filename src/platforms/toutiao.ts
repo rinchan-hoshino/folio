@@ -20,7 +20,7 @@ const toutiao: PlatformAdapter = {
       setHTML(html, { onProgress } = {}) {
         onProgress?.('写入正文…')
         if (typeof doc.execCommand !== 'function') {
-          throw new Error('今日头条：浏览器不支持 insertHTML 编辑命令')
+          throw new Error('今日头条：当前浏览器不支持正文写入，请换用新版 Chrome')
         }
         const container = doc.createElement('div')
         container.innerHTML = html
@@ -35,7 +35,7 @@ const toutiao: PlatformAdapter = {
         selection?.removeAllRanges()
         selection?.addRange(range)
         if (!doc.execCommand('insertHTML', false, container.innerHTML)) {
-          throw new Error('今日头条：编辑器拒绝 insertHTML')
+          throw new Error('今日头条：编辑框拒绝写入正文，请点击正文区后重试')
         }
         const winTyped = win as unknown as {
           InputEvent: typeof InputEvent

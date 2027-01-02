@@ -6,7 +6,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { describe, it } from 'vitest'
-import { createArticleBuilder, isMermaidCodeBlock, splitTitle } from '../src/markdown.ts'
+import { createArticleBuilder, isMermaidCodeBlock } from '../src/markdown.ts'
 import type { MermaidRenderer } from '../src/types.ts'
 
 function makeEnv(
@@ -29,18 +29,20 @@ function extractCodeBlocks(markdown: string): Array<{ lang: string | null; value
 }
 
 describe('markdown unified AST pipeline', () => {
-  it('splitTitle extracts first top-level H1 and ignores H1 inside fenced code blocks', () => {
+  it('extracts first top-level H1 and ignores H1 inside fenced code blocks', async () => {
+    const { build } = makeEnv()
     const md = ['```markdown', '# Not A Title', '```', '', '# Real Title', '', 'Body paragraph.'].join(
       '\n',
     )
-    const result = splitTitle(md, 'fallback')
+    const result = await build(md, { fallbackTitle: 'fallback' })
     assert.equal(result.title, 'Real Title')
     assert.match(result.markdown, /# Not A Title/)
     assert.doesNotMatch(result.markdown, /^# Real Title/m)
   })
 
-  it('splitTitle uses fallback when no top-level H1 exists', () => {
-    const result = splitTitle('## Subtitle\n\nHello', 'my-draft')
+  it('uses fallbackTitle when no top-level H1 exists', async () => {
+    const { build } = makeEnv()
+    const result = await build('## Subtitle\n\nHello', { fallbackTitle: 'my-draft' })
     assert.equal(result.title, 'my-draft')
   })
 

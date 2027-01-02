@@ -1,6 +1,6 @@
-import { assertReadBack, isUsable, setControlValue } from '../dom.ts'
+import { assertReadBack, scanFrameworkInstances, setControlValue } from '../dom.ts'
 import type { PlatformAdapter } from '../types.ts'
-import { hostMatches } from './shared.ts'
+import { findVisibleEditors, hostMatches } from './shared.ts'
 
 const TITLE_SELECTOR = 'input[placeholder*="标题"]'
 
@@ -13,7 +13,7 @@ export interface QuillApi {
 }
 
 function findSohuEditor(doc: Document): HTMLElement | null {
-  const editors = [...doc.querySelectorAll<HTMLElement>('.ql-editor')].filter(isUsable)
+  const editors = findVisibleEditors(doc, '.ql-editor')
   const editable = editors.filter((editor) => editor.getAttribute('contenteditable') === 'true')
   const candidates = editable.length ? editable : editors
   return (
@@ -57,28 +57,13 @@ function validatedQuillApi(candidate: unknown, editor: Element): QuillApi | null
 }
 
 export function getSohuQuill(editor: Element): QuillApi | null {
-  const found = new Set<Record<string, unknown>>()
-  const seen = new Set<unknown>()
-  let element: Element | null = editor
-  for (let depth = 0; element && depth <= 16; depth += 1) {
-    let component = safeRead(element, '__vue__')
-    for (let compDepth = 0; component && compDepth <= 32; compDepth += 1) {
-      if ((typeof component !== 'object' && typeof component !== 'function') || seen.has(component)) {
-        break
-      }
-      seen.add(component)
-      const data = safeRead(component, '_data')
-      const candidate = safeRead(data, 'quill') ?? safeRead(component, 'quill')
-      if (candidate) {
-        const api = validatedQuillApi(candidate, editor)
-        if (api) found.add(api.quill)
-      }
-      component = safeRead(component, '$parent')
-    }
-    element = element.parentElement
-  }
-  if (found.size !== 1) return null
-  return validatedQuillApi([...found][0], editor)
+  const found = scanFrameworkInstances<Record<string, unknown>>(
+    editor,
+    (candidate) => validatedQuillApi(candidate, editor) !== null,
+    { maxAncestors: 16, maxDepth: 32, maxObjects: 320 },
+  )
+  if (found.length !== 1) return null
+  return validatedQuillApi(found[0], editor)
 }
 
 export function prepareSohuHtml(doc: Document, html: string): string {
@@ -140,9 +125,9 @@ const sohu: PlatformAdapter = {
   },
   findEditor(doc, win) {
     const editor = findSohuEditor(doc)
-    if (!editor) throw new Error('未找到搜狐正文编辑器；请确认已进入文章编辑页')
+    if (!editor) throw new Error('搜狐号：未找到正文编辑框，请确认已进入文章编辑页')
     const api = getSohuQuill(editor)
-    if (!api) throw new Error('无法从目标搜狐 Vue 组件取得关联的 Quill 编辑器实例')
+    if (!api) throw new Error('搜狐号：正文编辑框尚未就绪，请刷新页面后重试')
     return {
       getText: () => editor.textContent ?? '',
       setHTML(html, { onProgress } = {}) {
@@ -158,7 +143,7 @@ const sohu: PlatformAdapter = {
           } catch (restoreError) {
             throw new AggregateError(
               [error, restoreError],
-              '搜狐：写入失败且无法恢复原内容；请刷新页面且不要保存',
+              '搜狐号：写入失败且无法恢复原稿，请刷新且勿保存',
               { cause: restoreError },
             )
           }

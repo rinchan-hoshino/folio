@@ -47,7 +47,7 @@ const baijiahao: PlatformAdapter = {
   },
   findEditor(_doc, win) {
     const editor = findLiveEditor(win)
-    if (!editor) throw new Error('没找到正在编辑的正文，请确认页面是百家号图文编辑页')
+    if (!editor) throw new Error('百家号：未找到正文编辑框，请确认已进入图文编辑页')
     return {
       getText: () => editor.getContent() ?? '',
       setHTML(html, { onProgress } = {}) {

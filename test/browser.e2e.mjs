@@ -454,8 +454,8 @@ try {
     await host.locator('.card').waitFor({ state: 'visible' })
 
     // Empty state & no old .stash-save button
-    assert.equal(await host.locator('.stash-heading').textContent(), '缓存文章')
-    assert.equal(await host.locator('.stash-add').textContent(), '添加到缓存')
+    assert.equal(await host.locator('.stash-heading').textContent(), '暂存文章')
+    assert.equal(await host.locator('.stash-add').textContent(), '添加到暂存')
     assert.equal(await host.locator('.stash-save').count(), 0)
     assert.equal(await host.locator('.go').textContent(), '导入到 微信公众号')
 
@@ -472,13 +472,13 @@ try {
       {
         name: 'cached-post.md',
         mimeType: 'text/markdown',
-        buffer: Buffer.from('# 缓存精选文章\n\n![配图](cover.png)', 'utf8'),
+        buffer: Buffer.from('# 暂存精选文章\n\n![配图](cover.png)', 'utf8'),
       },
       { name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG_B64, 'base64') },
     ])
     await host.locator('.status.ok').waitFor({ state: 'visible' })
-    assert.equal(await host.locator('.status.ok').textContent(), '✓ 已缓存「缓存精选文章」')
-    assert.equal(await host.locator('.stash-heading').textContent(), '缓存文章 · 1')
+    assert.equal(await host.locator('.status.ok').textContent(), '✓ 已暂存「暂存精选文章」')
+    assert.equal(await host.locator('.stash-heading').textContent(), '暂存文章 · 1')
     assert.equal(await host.locator('.files').isVisible(), false)
     assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
 
@@ -591,14 +591,14 @@ try {
     await goBtn.click()
     await host.locator('.status.ok').waitFor({ state: 'visible', timeout: 10000 })
     assert.equal(await page.evaluate(() => window.__mpImports.length), 1)
-    assert.equal(await page.locator('#title').inputValue(), '缓存精选文章')
+    assert.equal(await page.locator('#title').inputValue(), '暂存精选文章')
     await host.locator('.toggle').click()
     await host.locator('.card').waitFor({ state: 'visible' })
     assert.equal(await host.locator('.stash-row').count(), 1, 'imported stash item must remain in stash')
 
     // Normal import must NOT auto-stash
     await host.locator('.paste-toggle').click()
-    await host.locator('.paste-input').fill('# 一次性直导\n\n不应自动进缓存')
+    await host.locator('.paste-input').fill('# 一次性直导\n\n不应自动进暂存')
     assert.equal(await host.locator('.go').textContent(), '导入到 微信公众号')
     await goBtn.click()
     await host.locator('.status.ok').waitFor({ state: 'visible', timeout: 10000 })
@@ -606,7 +606,7 @@ try {
     await host.locator('.toggle').click()
     await host.locator('.card').waitFor({ state: 'visible' })
     assert.equal(await host.locator('.stash-row').count(), 1, 'normal import must NOT auto-stash')
-    assert.equal(await host.locator('.stash-title').textContent(), '缓存精选文章')
+    assert.equal(await host.locator('.stash-title').textContent(), '暂存精选文章')
 
     await context.close()
     console.log('PASS [5/5] Stash UX + unified 4-state interaction & drag-out cancel semantics')

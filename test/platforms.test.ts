@@ -147,7 +147,7 @@ describe('platforms', () => {
     )
     assert.throws(
       () => adapter.setHTML('<p>这是一段很长的新文章正文内容</p>'),
-      /读回长度不对/,
+      /正文写入后内容不完整/,
     )
     assert.deepEqual(restored, { ops: [{ insert: 'old content\n' }] })
   })

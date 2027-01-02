@@ -188,7 +188,7 @@ function invokeContentApi(win: Window, html: string): Promise<void> {
   const invoke = (win as unknown as { __MP_Editor_JSAPI__?: MpEditorApi }).__MP_Editor_JSAPI__
     ?.invoke
   if (typeof invoke !== 'function') {
-    throw new Error('微信公众号：未找到 mp_editor_set_content 接口')
+    throw new Error('微信公众号：编辑页尚未就绪，请刷新后重试')
   }
   return new Promise((resolve, reject) => {
     let settled = false
@@ -200,7 +200,7 @@ function invokeContentApi(win: Window, html: string): Promise<void> {
       else resolve()
     }
     const timer = win.setTimeout(
-      () => finish(new Error('微信公众号：内容接口调用超时')),
+      () => finish(new Error('微信公众号：写入正文超时，请刷新后重试')),
       5000,
     )
     try {
@@ -213,7 +213,7 @@ function invokeContentApi(win: Window, html: string): Promise<void> {
             error && typeof error === 'object' && 'message' in error
               ? String((error as { message: unknown }).message)
               : String(error)
-          finish(new Error(`微信公众号：内容接口失败：${msg}`))
+          finish(new Error(`微信公众号：写入正文失败，${msg}`))
         },
       })
     } catch (error) {

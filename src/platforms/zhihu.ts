@@ -1,5 +1,6 @@
 import { isUsable, queryFirst, setControlValue } from '../dom.ts'
 import type { PlatformAdapter } from '../types.ts'
+import { dataUrlToBlob } from '../utils.ts'
 import { hostMatches } from './shared.ts'
 
 const DIALOG_SELECTORS = [
@@ -13,17 +14,8 @@ const DIALOG_SELECTORS = [
   '[class*="dialog"]',
 ]
 
-function dataUrlToBlob(win: Window, source: string): Blob {
-  const match = source.match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=]+)$/i)
-  if (!match) throw new Error('知乎：内嵌图片不是有效的 Base64 图片')
-  const binary = win.atob(match[2])
-  const winTyped = win as unknown as { Uint8Array: typeof Uint8Array; Blob: typeof Blob }
-  const bytes = winTyped.Uint8Array.from(binary, (c) => c.charCodeAt(0))
-  return new winTyped.Blob([bytes], { type: match[1].toLowerCase() })
-}
-
 async function uploadDataImage(win: Window, source: string, index: number): Promise<string> {
-  const blob = dataUrlToBlob(win, source)
+  const blob = dataUrlToBlob(win, source, '知乎：内嵌图片格式无效，请检查图片来源')
   const subtype = blob.type.split('/')[1] ?? 'png'
   const winTyped = win as unknown as { FormData: typeof FormData; URL: typeof URL }
   const form = new winTyped.FormData()
@@ -145,7 +137,7 @@ const zhihu: PlatformAdapter = {
         )
         if (!parseButton) throw new Error('知乎：没有出现“确认并解析”')
         const dialog = parseButton.closest(DIALOG_SELECTORS.join(', '))
-        if (!dialog) throw new Error('知乎：无法确认 Markdown 解析弹窗边界')
+        if (!dialog) throw new Error('知乎：未识别到解析确认弹窗，请重试')
         const beforeParse = new Set([...dialog.querySelectorAll('button')].filter(isActionable))
         parseButton.click()
         const confirmButton = await waitForButton(

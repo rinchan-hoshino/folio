@@ -123,7 +123,7 @@ export function assertReadBack(expectedHtml: string, actualHtml: string): void {
   const expected = textLength(expectedHtml)
   const actual = textLength(actualHtml)
   if (actual < expected * 0.8) {
-    throw new Error(`正文写入后读回长度不对（应有约 ${expected} 字，读到 ${actual} 字），已停下`)
+    throw new Error(`正文写入后内容不完整（应有约 ${expected} 字，实际 ${actual} 字），已停止`)
   }
 }
 

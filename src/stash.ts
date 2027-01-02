@@ -1,5 +1,5 @@
-const MD_PATTERN = /\.(md|markdown)$/i
-const SAFE_DATA_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i
+import { extractMarkdownTitle } from './markdown.ts'
+import { dataUrlToFile, MD_PATTERN, readFileAsDataUrl, SAFE_DATA_IMAGE } from './utils.ts'
 
 export const STASH_STORAGE_KEY = 'folio.stash.v1'
 export const MAX_STASH_ITEMS = 20
@@ -75,56 +75,8 @@ export function countMarkdownChars(markdown: string): number {
   return normalizeMarkdown(markdown).replace(/\s+/g, '').length
 }
 
-function stripInlineMarkdown(text: string): string {
-  return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/(\*\*|__|\*|_|~~)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 export function extractStashTitle(markdown: string, fallbackTitle = ''): string {
-  const lines = String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n')
-  let inFence: string | null = null
-  let firstNonEmpty = ''
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim()
-    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!inFence) {
-        inFence = marker
-      } else if (inFence === marker) {
-        inFence = null
-      }
-      continue
-    }
-    if (inFence) continue
-    if (!trimmed) continue
-
-    const h1Match = /^#\s+(.+?)(?:\s+#+\s*)?$/.exec(trimmed)
-    if (h1Match) {
-      const h1 = stripInlineMarkdown(h1Match[1])
-      if (h1) return h1
-    }
-
-    if (!firstNonEmpty) {
-      const cleaned = stripInlineMarkdown(
-        trimmed.replace(/^(?:#{1,6}\s+|>\s+|[-*+]\s+|\d+\.\s+)/, ''),
-      )
-      if (cleaned) firstNonEmpty = cleaned
-    }
-  }
-
-  const cleanFallback = fallbackTitle.trim()
-  if (cleanFallback) return cleanFallback
-  if (firstNonEmpty) {
-    return firstNonEmpty.length > 48 ? `${firstNonEmpty.slice(0, 48)}…` : firstNonEmpty
-  }
-  return '未命名文章'
+  return extractMarkdownTitle(markdown, fallbackTitle)
 }
 
 export function formatCharCount(count: number): string {
@@ -210,18 +162,6 @@ function parseStashItems(raw: unknown): StashItem[] {
 function makeStashId(now: number): string {
   const rand = Math.random().toString(36).slice(2, 8)
   return `s-${now.toString(36)}-${rand}`
-}
-
-function readFileAsDataUrl(file: File, win?: Window | null): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const FileReaderCtor =
-      (win as unknown as { FileReader?: typeof FileReader } | null | undefined)?.FileReader ??
-      globalThis.FileReader
-    const reader = new FileReaderCtor()
-    reader.onload = () => resolve(String(reader.result ?? ''))
-    reader.onerror = () => reject(reader.error ?? new Error(`读取图片失败：${file.name}`))
-    reader.readAsDataURL(file)
-  })
 }
 
 function readFileAsText(file: File, win?: Window | null): Promise<string> {
@@ -312,19 +252,14 @@ export function stashAssetsToFiles(
   assets: StashAsset[],
   win?: Window | null,
 ): File[] {
-  const FileCtor =
-    (win as unknown as { File?: typeof File } | null | undefined)?.File ?? globalThis.File
   const result: File[] = []
   for (const asset of assets) {
-    const commaIdx = asset.dataUrl.indexOf(',')
-    if (commaIdx === -1) continue
-    const b64 = asset.dataUrl.slice(commaIdx + 1)
-    const binary = globalThis.atob(b64)
-    const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i)
-    }
-    result.push(new FileCtor([bytes], asset.name, { type: asset.type || 'image/png' }))
+    if (!SAFE_DATA_IMAGE.test(asset.dataUrl)) continue
+    result.push(
+      dataUrlToFile(win, asset.dataUrl, asset.name, `暂存图片格式无效：${asset.name}`, {
+        fallbackType: asset.type || 'image/png',
+      }),
+    )
   }
   return result
 }
@@ -477,7 +412,7 @@ export function createStashStore(backend: StashBackend): StashStore {
       return {
         item,
         items: persisted.items,
-        warning: warnings.length ? warnings.join('；') : undefined,
+        warning: warnings.length ? warnings.join('，') : undefined,
       }
     },
 

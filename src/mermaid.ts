@@ -1,10 +1,10 @@
 import type { MermaidRenderer, MermaidRenderOptions } from './types.ts'
+import { FLOWCHART_HEADER, getMermaidFirstLine } from './utils.ts'
 
 const SCALE = 2
 const MAX_SIDE = 8192
 const CANVAS_PADDING = 16
 
-const FLOWCHART_HEADER = /^(?:flowchart|graph)\s+(?:TB|TD|BT|RL|LR)\b/i
 const UNICODE_ARROW = /(?:[\u2013\u2014\u2015\u2212\uFF0D]+-*|-+[\u2013\u2014\u2015\u2212\uFF0D]+)[>＞]/g
 const STICKY_DIRECTIVE =
   /([^\n\r \t])[ \t]+(?=(?:style[ \t]+[A-Za-z0-9_-]+[ \t]+|classDef[ \t]+|linkStyle[ \t]+|subgraph[ \t]+))/g
@@ -39,7 +39,7 @@ export async function defaultLoadMermaid(): Promise<MermaidApi> {
       : undefined
   if (isMermaidApi(fromWindow)) return fromWindow
 
-  throw new Error('未检测到 Mermaid 渲染引擎，请在篡改猴中更新 Folio 脚本以加载 @require 依赖')
+  throw new Error('未加载图表组件，请在篡改猴中更新 Folio 脚本')
 }
 
 interface QuoteSegment {
@@ -95,9 +95,7 @@ function mapOutsideDoubleQuotes(
 }
 
 function isFlowchartSource(source: string): boolean {
-  const stripped = source.replace(/^(?:\s|%%\{[\s\S]*?\}%%)+/, '')
-  const firstLine = stripped.split('\n', 1)[0]?.trim() ?? ''
-  return FLOWCHART_HEADER.test(firstLine)
+  return FLOWCHART_HEADER.test(getMermaidFirstLine(source))
 }
 
 export function normalizeMermaidSource(source: string): string {
@@ -168,14 +166,14 @@ function svgSize(svgElement: Element): { width: number; height: number } {
   const styleWidth = Number.parseFloat(styled.style?.maxWidth || styled.style?.width || '')
   const styleHeight = Number.parseFloat(styled.style?.maxHeight || styled.style?.height || '')
   if (styleWidth > 0 && styleHeight > 0) return { width: styleWidth, height: styleHeight }
-  throw new Error('Mermaid 图尺寸为空')
+  throw new Error('图表尺寸异常，无法导出图片')
 }
 
 async function svgToPng(svg: string): Promise<string> {
   const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml')
   const svgElement = parsed.documentElement
   if (svgElement.nodeName.toLowerCase() === 'parsererror') {
-    throw new Error('Mermaid 生成了无效的 SVG')
+    throw new Error('图表生成结果异常，请检查图表语法')
   }
   const { width, height } = svgSize(svgElement)
   svgElement.setAttribute('xmlns', 'http://www.w3.org/2000/svg')

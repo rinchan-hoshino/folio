@@ -7,8 +7,7 @@ import type {
   ProgressCallback,
   WechatThemeId,
 } from './types.ts'
-
-const MD_PATTERN = /\.(md|markdown)$/i
+import { MD_PATTERN } from './utils.ts'
 
 export interface RunImportOptions {
   pageWindow: Window
@@ -94,6 +93,5 @@ export async function runImport({
     missing: article.missing,
     mermaidErrors: article.mermaidErrors,
     titleMissing: Boolean(platform.writeTitle) && !titleControl,
-    titleUnsupported: !platform.writeTitle,
   }
 }
