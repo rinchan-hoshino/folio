@@ -1,6 +1,8 @@
+import shadowCss from '@klab/catfood/shadow.css?inline'
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { attachPanelPosition } from './position.ts'
+import { attachReleaseActions } from './release-action.ts'
 import {
   createDefaultStashStore,
   filesToStashPayload,
@@ -15,367 +17,612 @@ import type { PanelOutcome, PanelRunPayload, PlatformAdapter, WechatThemeId } fr
 
 const MD_PATTERN = /\.(md|markdown)$/i
 
-const CSS = `
+const HOST_RESET_CSS = `
 :host {
   all: initial;
-  color-scheme: light dark;
   position: fixed;
   z-index: 2147483000;
-  --bg: light-dark(#ffffffeb, #222326eb);
-  --bg-soft: light-dark(#f5f6f8, #2b2d32);
-  --bg-hover: light-dark(#eceef2, #34373e);
-  --bg-active: light-dark(#e2e5ec, #3d414a);
-  --border: light-dark(rgba(15, 23, 42, 0.11), rgba(255, 255, 255, 0.12));
-  --border-strong: light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.22));
-  --shadow: light-dark(0 10px 30px rgba(15, 23, 42, 0.12), 0 12px 34px rgba(0, 0, 0, 0.48));
-  --shadow-sm: light-dark(0 4px 14px rgba(15, 23, 42, 0.10), 0 6px 18px rgba(0, 0, 0, 0.42));
-  --text: light-dark(#18191c, #f2f3f5);
-  --text-sub: light-dark(#5c6370, #a0a6b3);
-  --text-muted: light-dark(#8b92a0, #767d8a);
-  --accent: light-dark(#2563eb, #3b82f6);
-  --accent-hover: light-dark(#1d4ed8, #2563eb);
-  --accent-active: light-dark(#1e40af, #1d4ed8);
-  --accent-soft: light-dark(rgba(37, 99, 235, 0.10), rgba(59, 130, 246, 0.18));
-  --accent-soft-hover: light-dark(rgba(37, 99, 235, 0.14), rgba(59, 130, 246, 0.24));
-  --accent-soft-active: light-dark(rgba(37, 99, 235, 0.20), rgba(59, 130, 246, 0.30));
-  --ok-text: light-dark(#15803d, #4ade80);
-  --ok-bg: light-dark(rgba(22, 163, 74, 0.10), rgba(74, 222, 128, 0.14));
-  --warn-text: light-dark(#b45309, #fbbf24);
-  --warn-bg: light-dark(rgba(217, 119, 6, 0.10), rgba(251, 191, 36, 0.14));
-  --err-text: light-dark(#b91c1c, #f87171);
-  --err-bg: light-dark(rgba(220, 38, 38, 0.10), rgba(248, 113, 113, 0.14));
-  --err-active: light-dark(rgba(220, 38, 38, 0.18), rgba(248, 113, 113, 0.24));
-  --ease-ui: 160ms cubic-bezier(0.22, 1, 0.36, 1);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :host {
-    --bg: #222326eb;
-    --bg-soft: #2b2d32;
-    --bg-hover: #34373e;
-    --bg-active: #3d414a;
-    --border: rgba(255, 255, 255, 0.12);
-    --border-strong: rgba(255, 255, 255, 0.22);
-    --shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
-    --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.42);
-    --text: #f2f3f5;
-    --text-sub: #a0a6b3;
-    --text-muted: #767d8a;
-    --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-active: #1d4ed8;
-    --accent-soft: rgba(59, 130, 246, 0.18);
-    --accent-soft-hover: rgba(59, 130, 246, 0.24);
-    --accent-soft-active: rgba(59, 130, 246, 0.30);
-    --ok-text: #4ade80;
-    --ok-bg: rgba(74, 222, 128, 0.14);
-    --warn-text: #fbbf24;
-    --warn-bg: rgba(251, 191, 36, 0.14);
-    --err-text: #f87171;
-    --err-bg: rgba(248, 113, 113, 0.14);
-    --err-active: rgba(248, 113, 113, 0.24);
-  }
-}
-*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-button, [role="button"] { cursor: pointer; user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
-button:disabled, [role="button"][aria-disabled="true"] { cursor: default; }
-button:focus-visible, [role="button"]:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+button, [role="button"] { user-select: none; }
+`
+
+const PANEL_CSS = `
+/* Ensure zero-displacement optical press feedback on all Catfood button variants */
+.cf-btn-ghost:active:not(:disabled):not([aria-disabled='true']),
+.cf-btn-ghost[data-cf-pressed='true']:not(:disabled):not([aria-disabled='true']) {
+  background: var(--cf-bg-active);
+  color: var(--cf-fg-primary);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
 }
 
+.cf-btn-danger:active:not(:disabled):not([aria-disabled='true']),
+.cf-btn-danger[data-cf-pressed='true']:not(:disabled):not([aria-disabled='true']) {
+  background: var(--cf-danger-active-bg);
+  border-color: var(--cf-danger);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-pressed), var(--cf-danger-glow-active);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
+}
+
+/* Collapsed floating dock: 8px panel radius, 36px even height, 1px specular rim */
 .capsule {
-  display: inline-flex; align-items: center; height: 34px; padding: 0 4px;
-  background: var(--bg); color: var(--text);
-  border: 1px solid var(--border); border-radius: 999px;
-  box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(16px) saturate(1.2); -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  transition: border-color var(--ease-ui), box-shadow var(--ease-ui);
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--cf-space-1);
+  border-radius: var(--cf-radius-xl);
+  transition:
+    border-color var(--cf-motion-fast) var(--cf-motion-ease),
+    box-shadow var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.capsule:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
+.capsule:hover {
+  border-color: var(--cf-line-strong);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-hover), var(--cf-shadow-lg);
+}
 .grip {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 26px; border-radius: 999px; color: var(--text-muted);
-  cursor: grab; touch-action: none;
-  transition: background-color var(--ease-ui), color var(--ease-ui);
+  cursor: grab;
+  touch-action: none;
+  color: var(--cf-fg-muted);
 }
-.grip:hover:not(:disabled) { color: var(--text-sub); background: var(--bg-soft); }
-.grip:active:not(:disabled) { background: var(--bg-active); color: var(--text); }
-.grip.dragging { cursor: grabbing; color: var(--text); }
-.sep { width: 1px; height: 14px; background: var(--border); margin: 0 2px; }
+.grip:hover:not(:disabled) {
+  color: var(--cf-fg-secondary);
+}
+.grip.dragging {
+  cursor: grabbing;
+  color: var(--cf-fg-primary);
+  background: var(--cf-bg-active);
+}
+.sep {
+  width: 1px;
+  height: 16px;
+  background: var(--cf-line-subtle);
+  margin: 0 2px;
+}
 .toggle {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px;
-  border-radius: 999px; font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  padding: calc(var(--cf-btn-nudge-y, 0.5px) * 2) 10px 0 8px;
+  font-size: var(--cf-text-ui);
+  font-weight: var(--cf-weight-heading);
+  letter-spacing: -0.01em;
+  color: var(--cf-fg-primary);
 }
-.toggle:hover:not(:disabled) { background: var(--bg-soft); }
-.toggle:active:not(:disabled) { background: var(--bg-active); }
-.toggle:disabled { opacity: 0.5; cursor: default; }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cf-accent);
+  box-shadow: 0 0 6px var(--cf-accent-line);
+  flex-shrink: 0;
+}
 
+/* Expanded floating panel: 8px panel radius, Aero glass + top specular rim */
 .card {
-  width: 320px; background: var(--bg); color: var(--text);
-  border: 1px solid var(--border); border-radius: 14px;
-  box-shadow: var(--shadow); overflow: hidden;
-  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  font-size: 13px; line-height: 1.45;
+  width: 332px;
+  border-radius: var(--cf-radius-xl);
+  font-size: var(--cf-text-ui);
+  line-height: 1.45;
 }
 .head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 10px 9px 12px; border-bottom: 1px solid var(--border);
+  padding: var(--cf-space-2) var(--cf-space-2) var(--cf-space-2) var(--cf-space-3);
+  gap: var(--cf-space-2);
 }
 .head-drag {
-  display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0;
-  cursor: grab; touch-action: none; user-select: none; padding: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: var(--cf-space-2);
+  flex: 1;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding: 2px 0;
+  border-radius: var(--cf-radius-md);
 }
-.head-drag.dragging { cursor: grabbing; }
-.brand { font-size: 12.5px; font-weight: 600; color: var(--text); letter-spacing: -0.01em; }
+.head-drag:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--cf-line-focus);
+}
+.head-drag.dragging {
+  cursor: grabbing;
+}
+.head-grip-icon {
+  color: var(--cf-fg-muted);
+  display: inline-flex;
+  align-items: center;
+}
+.brand {
+  font-size: var(--cf-text-ui);
+  font-weight: var(--cf-weight-heading);
+  color: var(--cf-fg-primary);
+  letter-spacing: -0.01em;
+}
 .badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 2px 8px; border-radius: 999px; background: var(--bg-soft);
-  border: 1px solid var(--border); font-size: 11.5px; font-weight: 500; color: var(--text-sub);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 168px;
+  overflow: hidden;
+}
+.platform-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .close {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border-radius: 7px; color: var(--text-muted); font-size: 16px;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  color: var(--cf-fg-muted);
+  font-size: 16px;
+  line-height: 1;
 }
-.close:hover:not(:disabled) { background: var(--bg-soft); color: var(--text); }
-.close:active:not(:disabled) { background: var(--bg-active); color: var(--text); }
-.close:disabled { opacity: 0.5; cursor: default; }
 
-.body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.body {
+  padding: var(--cf-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cf-space-3);
+}
+
+/* WeChat typography theme segmented switcher */
 .theme-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: var(--cf-space-2);
 }
 .theme-label {
-  font-size: 11.5px; font-weight: 500; color: var(--text-sub); white-space: nowrap;
+  font-size: var(--cf-text-meta);
+  font-weight: 500;
+  color: var(--cf-fg-secondary);
+  white-space: nowrap;
 }
 .theme-group {
-  display: grid; grid-template-columns: repeat(4, 1fr); flex: 1;
-  border: 1px solid var(--border); border-radius: 7px;
-  background: var(--bg-soft); overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  flex: 1;
+  border: var(--cf-border-w) solid var(--cf-line-default);
+  border-radius: var(--cf-radius-md);
+  background: var(--cf-bg-sunken);
+  overflow: hidden;
 }
 .theme-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 28px; padding: 0 4px; font-size: 12px; font-weight: 500;
-  color: var(--text-sub); background: transparent;
-  border-right: 1px solid var(--border);
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--cf-ctl-h-sm);
+  min-height: var(--cf-ctl-h-sm);
+  padding: calc(var(--cf-btn-nudge-y, 0.5px) * 2) 4px 0;
+  font-size: var(--cf-text-meta);
+  font-weight: 500;
+  line-height: var(--cf-btn-line-height, 1.2);
+  color: var(--cf-fg-secondary);
+  background: transparent;
+  border-right: var(--cf-border-w) solid var(--cf-line-subtle);
+  border-radius: 0;
+  transition:
+    background-color var(--cf-motion-fast) var(--cf-motion-ease),
+    color var(--cf-motion-fast) var(--cf-motion-ease),
+    box-shadow var(--cf-motion-fast) var(--cf-motion-ease),
+    opacity var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.theme-btn:last-child { border-right: 0; }
-.theme-btn:hover:not(:disabled) { background: var(--bg-hover); color: var(--text); }
-.theme-btn:active:not(:disabled) { background: var(--bg-active); color: var(--text); }
+.theme-btn:last-child {
+  border-right: 0;
+}
+.theme-btn:hover:not(:disabled) {
+  background: var(--cf-bg-hover);
+  color: var(--cf-fg-primary);
+}
+.theme-btn:active:not(:disabled),
+.theme-btn[data-cf-pressed='true']:not(:disabled) {
+  background: var(--cf-bg-active);
+  color: var(--cf-fg-primary);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
+}
 .theme-btn.active {
-  background: var(--bg);
-  background: color-mix(in srgb, var(--theme-accent, var(--accent)) 10%, var(--bg));
-  color: var(--text); font-weight: 600;
-  box-shadow: inset 0 0 0 1.5px var(--theme-accent, var(--accent));
+  background: color-mix(in srgb, var(--theme-accent, var(--cf-accent)) 14%, var(--cf-bg-surface-2));
+  color: var(--cf-fg-primary);
+  font-weight: var(--cf-weight-heading);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-inset), inset 0 0 0 1px var(--theme-accent, var(--cf-accent));
 }
-.theme-btn.active:active:not(:disabled) {
-  background: color-mix(in srgb, var(--theme-accent, var(--accent)) 16%, var(--bg));
+.theme-btn.active:active:not(:disabled),
+.theme-btn.active[data-cf-pressed='true']:not(:disabled) {
+  background: color-mix(in srgb, var(--theme-accent, var(--cf-accent)) 22%, var(--cf-bg-surface-2));
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
 }
-.theme-btn:disabled { opacity: 0.5; cursor: default; }
+.theme-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--cf-line-focus);
+}
+.theme-btn:disabled {
+  opacity: 0.4;
+}
 .theme-dot {
-  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
+/* Dropzone: 6px card radius */
 .drop {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  padding: 14px 12px; border: 1.5px dashed var(--border-strong); border-radius: 10px;
-  background: var(--bg-soft); color: var(--text-sub); text-align: center; cursor: pointer;
-  transition: border-color var(--ease-ui), background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--cf-space-1);
+  padding: var(--cf-space-3);
+  border: var(--cf-border-w) dashed var(--cf-line-strong);
+  border-radius: var(--cf-radius-lg);
+  background: var(--cf-bg-sunken);
+  color: var(--cf-fg-secondary);
+  text-align: center;
+  box-shadow: inset 0 1px 0 var(--cf-highlight-inset);
+  transition:
+    border-color var(--cf-motion-fast) var(--cf-motion-ease),
+    background-color var(--cf-motion-fast) var(--cf-motion-ease),
+    color var(--cf-motion-fast) var(--cf-motion-ease),
+    box-shadow var(--cf-motion-fast) var(--cf-motion-ease),
+    opacity var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.drop:hover:not([aria-disabled="true"]), .drop.over {
-  border-color: var(--accent); background: var(--accent-soft); color: var(--text);
+.drop:hover:not([aria-disabled="true"]),
+.drop.over {
+  border-color: var(--cf-line-focus);
+  background: var(--cf-accent-tint);
+  color: var(--cf-fg-primary);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-hover), var(--cf-glow-soft);
 }
-.drop:active:not([aria-disabled="true"]) {
-  border-color: var(--accent); background: var(--accent-soft-active); color: var(--text);
+.drop:active:not([aria-disabled="true"]),
+.drop[data-cf-pressed='true']:not([aria-disabled="true"]) {
+  border-color: var(--cf-line-focus);
+  background: var(--cf-bg-active);
+  color: var(--cf-fg-primary);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-pressed), var(--cf-glow-active);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
 }
-.drop[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-.drop-title { font-size: 12.5px; font-weight: 500; color: var(--text); }
-.drop-sub { font-size: 11.5px; color: var(--text-muted); }
+.drop:focus-visible {
+  outline: none;
+  border-color: var(--cf-line-focus);
+  box-shadow: var(--cf-glow-soft), 0 0 0 2px var(--cf-line-focus);
+}
+.drop[aria-disabled="true"] {
+  opacity: 0.4;
+}
+.drop-title {
+  font-size: var(--cf-text-ui);
+  font-weight: 500;
+  color: var(--cf-fg-primary);
+}
+.drop-sub {
+  font-size: var(--cf-text-meta);
+  color: var(--cf-fg-muted);
+}
 
-.files { display: flex; flex-direction: column; gap: 6px; }
-.files-bar { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-sub); }
+/* Pending files list */
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cf-space-2);
+}
+.files-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--cf-text-meta);
+  color: var(--cf-fg-secondary);
+}
 .clear {
-  font-size: 11.5px; color: var(--text-muted); padding: 2px 6px; border-radius: 5px;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  padding: calc(var(--cf-btn-nudge-y, 0.5px) * 2) 8px 0;
+  color: var(--cf-fg-muted);
 }
-.clear:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
-.clear:active:not(:disabled) { color: var(--err-text); background: var(--err-active); }
-.clear:disabled { opacity: 0.5; cursor: default; }
-.tags { display: flex; flex-wrap: wrap; gap: 5px; max-height: 90px; overflow-y: auto; }
+.clear:hover:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-bg);
+}
+.clear:active:not(:disabled),
+.clear[data-cf-pressed='true']:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-active-bg);
+  transform: var(--cf-press-transform);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 92px;
+  overflow-y: auto;
+}
 .tag {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-  padding: 2px 7px; border-radius: 6px; background: var(--bg-soft);
-  border: 1px solid var(--border); font-size: 11.5px; color: var(--text);
+  max-width: 100%;
+  padding: 0 4px 0 8px;
+  gap: 4px;
 }
-.tag.md { border-color: var(--accent); background: var(--accent-soft); }
-.tag-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 210px; }
+.tag.md {
+  border-color: var(--cf-accent-line);
+  background: var(--cf-accent-tint);
+  color: var(--cf-accent-ink);
+}
+.tag-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
 .tag-del {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 16px; height: 16px; border-radius: 4px;
-  color: var(--text-muted); font-size: 13px; line-height: 1;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--cf-radius-sm);
+  color: var(--cf-fg-muted);
+  font-size: 14px;
+  line-height: 1;
+  transition:
+    background-color var(--cf-motion-fast) var(--cf-motion-ease),
+    color var(--cf-motion-fast) var(--cf-motion-ease),
+    opacity var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.tag-del:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
-.tag-del:active:not(:disabled) { color: var(--err-text); background: var(--err-active); }
-.tag-del:disabled { opacity: 0.5; cursor: default; }
+.tag-del:hover:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-bg);
+}
+.tag-del:active:not(:disabled),
+.tag-del[data-cf-pressed='true']:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-active-bg);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
+}
+.tag-del:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--cf-line-focus);
+}
+.tag-del:disabled {
+  opacity: 0.4;
+}
 
+/* Paste toggle & input */
 .paste-toggle {
-  display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
-  padding: 2px 4px; margin-left: -4px; border-radius: 5px;
-  font-size: 12px; color: var(--text-sub);
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  align-self: flex-start;
+  padding: calc(var(--cf-btn-nudge-y, 0.5px) * 2) 8px 0 6px;
+  margin-left: -6px;
+  font-size: var(--cf-text-meta);
+  color: var(--cf-fg-secondary);
 }
-.paste-toggle:hover:not(:disabled) { color: var(--text); background: var(--bg-soft); }
-.paste-toggle:active:not(:disabled) { color: var(--text); background: var(--bg-active); }
-.paste-toggle:disabled { opacity: 0.5; cursor: default; }
-.chev { display: inline-block; transition: transform var(--ease-ui); }
-.paste-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.chev {
+  display: inline-block;
+  transition: transform var(--cf-motion-fast) var(--cf-motion-ease);
+}
+.paste-toggle[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
 .paste-input {
-  width: 100%; min-height: 84px; max-height: 180px; resize: vertical;
-  padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
-  background: var(--bg-soft); color: var(--text);
-  font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-height: 84px;
+  max-height: 180px;
+  resize: vertical;
+  font-size: var(--cf-text-meta);
+  font-family: var(--cf-font-mono);
 }
 
+/* Stash section */
 .stash {
-  display: flex; flex-direction: column; gap: 6px;
-  padding-top: 10px; border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cf-space-2);
+  padding-top: var(--cf-space-3);
+  border-top: var(--cf-border-w) solid var(--cf-line-subtle);
 }
 .stash-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cf-space-2);
+  min-height: var(--cf-ctl-h-sm);
 }
 .stash-heading {
-  font-size: 12px; font-weight: 600; color: var(--text-sub);
+  font-size: var(--cf-text-meta);
+  font-weight: var(--cf-weight-heading);
+  color: var(--cf-fg-secondary);
   font-variant-numeric: tabular-nums;
 }
 .stash-actions {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cf-space-1);
 }
-.stash-add {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 24px; padding: 0 8px; border-radius: 6px;
-  font-size: 11.5px; font-weight: 500;
-  background: var(--bg-soft); border: 1px solid var(--border); color: var(--text);
-  white-space: nowrap;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
-}
-.stash-add:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); }
-.stash-add:active:not(:disabled) { background: var(--bg-active); border-color: var(--border-strong); }
-.stash-add:disabled { opacity: 0.5; cursor: default; }
 .stash-clear {
-  display: inline-flex; align-items: center; justify-content: center;
-  height: 24px; padding: 0 6px; border-radius: 6px;
-  font-size: 11.5px; color: var(--text-muted); white-space: nowrap;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  padding: calc(var(--cf-btn-nudge-y, 0.5px) * 2) 8px 0;
+  color: var(--cf-fg-muted);
 }
-.stash-clear:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
-.stash-clear:active:not(:disabled) { color: var(--err-text); background: var(--err-active); }
+.stash-clear:hover:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-bg);
+}
+.stash-clear:active:not(:disabled),
+.stash-clear[data-cf-pressed='true']:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-active-bg);
+  transform: var(--cf-press-transform);
+}
 .stash-clear.confirming {
-  color: var(--err-text); background: var(--err-bg); font-weight: 600;
+  color: var(--cf-danger);
+  background: var(--cf-danger-bg);
+  border-color: var(--cf-danger-line);
+  font-weight: var(--cf-weight-heading);
 }
-.stash-clear.confirming:active:not(:disabled) { background: var(--err-active); }
-.stash-clear:disabled { opacity: 0.5; cursor: default; }
 .stash-list {
-  display: flex; flex-direction: column; gap: 4px;
-  max-height: 156px; overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cf-space-1);
+  max-height: 164px;
+  overflow-y: auto;
 }
 .stash-row {
-  display: flex; align-items: center; gap: 4px;
-  border-radius: 7px; background: var(--bg-soft); border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: var(--cf-space-1);
+  border-radius: var(--cf-radius-lg);
+  background: var(--cf-bg-surface-2);
+  border: var(--cf-border-w) solid var(--cf-line-subtle);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-inset);
   overflow: hidden;
-  transition: border-color var(--ease-ui), background-color var(--ease-ui);
+  transition:
+    border-color var(--cf-motion-fast) var(--cf-motion-ease),
+    background-color var(--cf-motion-fast) var(--cf-motion-ease),
+    box-shadow var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.stash-row:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+.stash-row:hover {
+  border-color: var(--cf-line-default);
+  background: var(--cf-bg-hover);
+}
 .stash-row.selected {
-  border-color: var(--accent); background: var(--accent-soft);
+  border-color: var(--cf-accent-line);
+  background: var(--cf-accent-tint);
+  box-shadow: inset 0 1px 0 var(--cf-highlight-hover);
 }
 .stash-row.selected:hover {
-  border-color: var(--accent); background: var(--accent-soft-hover);
+  border-color: var(--cf-line-focus);
 }
 .stash-select {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
-  padding: 6px 4px 6px 8px; text-align: left;
-  transition: background-color var(--ease-ui), opacity var(--ease-ui);
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--cf-space-2);
+  padding: 6px var(--cf-space-1) 6px var(--cf-space-2);
+  text-align: left;
+  transition:
+    background-color var(--cf-motion-fast) var(--cf-motion-ease),
+    opacity var(--cf-motion-fast) var(--cf-motion-ease);
 }
-.stash-select:active:not(:disabled) { background: var(--bg-active); }
-.stash-row.selected .stash-select:active:not(:disabled) { background: var(--accent-soft-active); }
-.stash-select:disabled { opacity: 0.5; cursor: default; }
+.stash-select:active:not(:disabled),
+.stash-select[data-cf-pressed='true']:not(:disabled) {
+  background: var(--cf-bg-active);
+  transform: var(--cf-press-transform);
+  transition-duration: var(--cf-motion-press);
+}
+.stash-select:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--cf-line-focus);
+}
+.stash-select:disabled {
+  opacity: 0.4;
+}
 .stash-check {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
-  border: 1.5px solid var(--border-strong); background: transparent; color: #fff;
-  transition: border-color var(--ease-ui), background-color var(--ease-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--cf-radius-xs);
+  flex-shrink: 0;
+  border: var(--cf-border-w) solid var(--cf-line-strong);
+  background: var(--cf-bg-input);
+  color: var(--cf-fg-on-accent);
+  transition:
+    border-color var(--cf-motion-fast) var(--cf-motion-ease),
+    background-color var(--cf-motion-fast) var(--cf-motion-ease);
 }
 .stash-row.selected .stash-check {
-  border-color: var(--accent); background: var(--accent);
+  border-color: var(--cf-accent);
+  background: var(--cf-accent);
 }
 .stash-info {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .stash-title {
-  font-size: 12.5px; font-weight: 500; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--cf-text-ui);
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--cf-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stash-meta {
-  font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--cf-text-meta);
+  line-height: 1.25;
+  color: var(--cf-fg-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stash-del {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; margin-right: 4px; border-radius: 5px;
-  color: var(--text-muted); font-size: 14px; flex-shrink: 0;
-  transition: background-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
+  margin-right: var(--cf-space-1);
+  color: var(--cf-fg-muted);
+  font-size: 15px;
+  line-height: 1;
+  flex-shrink: 0;
 }
-.stash-del:hover:not(:disabled) { color: var(--err-text); background: var(--err-bg); }
-.stash-del:active:not(:disabled) { color: var(--err-text); background: var(--err-active); }
-.stash-del:disabled { opacity: 0.5; cursor: default; }
+.stash-del:hover:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-bg);
+}
+.stash-del:active:not(:disabled),
+.stash-del[data-cf-pressed='true']:not(:disabled) {
+  color: var(--cf-danger);
+  background: var(--cf-danger-active-bg);
+  transform: var(--cf-press-transform);
+}
 
+/* Status banner: left accent bar + 6px card radius */
 .status {
-  padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.5;
-  background: var(--bg-soft); color: var(--text-sub); word-break: break-word;
+  padding: var(--cf-space-2) 10px;
+  border-radius: var(--cf-radius-lg);
+  border: var(--cf-border-w) solid var(--cf-line-subtle);
+  border-left: 2px solid var(--cf-line-strong);
+  font-size: var(--cf-text-meta);
+  line-height: 1.5;
+  background: var(--cf-bg-surface-2);
+  color: var(--cf-fg-secondary);
+  word-break: break-word;
   white-space: pre-line;
 }
-.status.ok { background: var(--ok-bg); color: var(--ok-text); }
-.status.warn { background: var(--warn-bg); color: var(--warn-text); }
-.status.error { background: var(--err-bg); color: var(--err-text); }
+.status.ok {
+  background: var(--cf-ok-bg);
+  border-color: var(--cf-ok-line);
+  border-left-color: var(--cf-ok);
+  color: var(--cf-ok);
+}
+.status.warn {
+  background: var(--cf-warn-bg);
+  border-color: var(--cf-warn-line);
+  border-left-color: var(--cf-warn);
+  color: var(--cf-warn);
+}
+.status.error {
+  background: var(--cf-danger-bg);
+  border-color: var(--cf-danger-line);
+  border-left-color: var(--cf-danger);
+  color: var(--cf-danger);
+}
 
-.actions { display: flex; gap: 8px; }
+/* Primary action row */
+.actions {
+  display: flex;
+  gap: var(--cf-space-2);
+}
 .go {
-  flex: 1; height: 34px; padding: 0 14px; border-radius: 9px;
-  background: var(--accent); color: #fff; font-size: 13px; font-weight: 500;
-  transition: background-color var(--ease-ui), opacity var(--ease-ui);
+  flex: 1;
 }
-.go:hover:not(:disabled) { background: var(--accent-hover); }
-.go:active:not(:disabled) { background: var(--accent-active); }
-.go:disabled { opacity: 0.6; cursor: default; }
 .diag {
-  height: 34px; padding: 0 11px; border-radius: 9px; font-size: 12px; font-weight: 500;
-  background: var(--bg-soft); border: 1px solid var(--border); color: var(--text-sub);
   white-space: nowrap;
-  transition: background-color var(--ease-ui), border-color var(--ease-ui), color var(--ease-ui), opacity var(--ease-ui);
-}
-.diag:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text); }
-.diag:active:not(:disabled) { background: var(--bg-active); border-color: var(--border-strong); color: var(--text); }
-.diag:disabled { opacity: 0.5; cursor: default; }
-
-@media (prefers-reduced-motion: reduce) {
-  .capsule, .grip, .toggle, .close, .theme-btn, .drop, .clear, .tag-del,
-  .paste-toggle, .chev, .stash-add, .stash-clear, .stash-row, .stash-select,
-  .stash-check, .stash-del, .go, .diag { transition: none; }
 }
 
 .diag-text {
-  width: 100%; height: 88px; padding: 8px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--bg-soft); color: var(--text);
-  font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  height: 88px;
+  min-height: 88px;
+  font-size: var(--cf-text-meta);
+  font-family: var(--cf-font-mono);
 }
 `
+
+const CSS = `${HOST_RESET_CSS}\n${shadowCss}\n${PANEL_CSS}`
 
 function GripIcon() {
   return (
@@ -422,6 +669,7 @@ export function mergePendingFiles(existing: File[], incoming: File[]): File[] {
 
 interface PanelAppProps {
   host: HTMLElement
+  shadowRoot: ShadowRoot
   doc: Document
   initialPlatform: PlatformAdapter
   stashStore: StashStore
@@ -434,7 +682,15 @@ interface PanelAppProps {
   }) => void
 }
 
-function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: PanelAppProps) {
+function PanelApp({
+  host,
+  shadowRoot,
+  doc,
+  initialPlatform,
+  stashStore,
+  run,
+  onReady,
+}: PanelAppProps) {
   const [platform, setPlatform] = useState<PlatformAdapter>(initialPlatform)
   const [isOpen, setIsOpen] = useState(false)
   const [wechatTheme, setWechatTheme] = useState<WechatThemeId>(() =>
@@ -510,6 +766,34 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
     onReady({ open, close, setStatus, setPlatform })
   }, [])
 
+  // Sync adaptive light/dark mode to :host([data-cf-mode='light'])
+  useEffect(() => {
+    const win = doc.defaultView
+    if (!win || typeof win.matchMedia !== 'function') return
+    const mq = win.matchMedia('(prefers-color-scheme: light)')
+    const applyMode = (isLight: boolean) => {
+      if (isLight) {
+        host.setAttribute('data-cf-mode', 'light')
+      } else {
+        host.removeAttribute('data-cf-mode')
+      }
+    }
+    if (!host.hasAttribute('data-cf-mode')) {
+      applyMode(mq.matches)
+    }
+    const onChange = (event: MediaQueryListEvent) => applyMode(event.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => {
+      mq.removeEventListener?.('change', onChange)
+    }
+  }, [doc, host])
+
+  // Attach Shadow-DOM-safe Catfood Release-to-Trigger 4-state pointer controller
+  useEffect(() => {
+    const controller = attachReleaseActions(shadowRoot, doc)
+    return () => controller.destroy()
+  }, [shadowRoot, doc])
+
   useEffect(() => {
     syncStashItems(stashStore.load())
     const unsubscribe = stashStore.subscribe((next) => {
@@ -534,6 +818,7 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape' && isOpenRef.current) close()
     }
     const onPointerDownOutside = (event: PointerEvent) => {
@@ -744,35 +1029,46 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
   return (
     <>
       <style>{CSS}</style>
-      <div class="capsule" hidden={isOpen}>
+      <div class="cf-glass-panel capsule" hidden={isOpen}>
         <button
           ref={gripRef}
-          class="grip"
+          class="cf-btn cf-btn-ghost cf-btn-icon grip"
           type="button"
           aria-label="拖动或用方向键移动面板"
         >
           <GripIcon />
         </button>
         <span class="sep" aria-hidden="true" />
-        <button class="toggle" type="button" onClick={open}>
+        <button
+          class="cf-btn cf-btn-ghost cf-btn-sm toggle"
+          type="button"
+          data-cf-action=""
+          onClick={open}
+        >
           <span class="dot" />
           <span>Folio</span>
         </button>
       </div>
 
-      <section class="card" hidden={!isOpen} aria-label="Folio 导入面板">
-        <header class="head">
+      <section class="cf-glass-panel card" hidden={!isOpen} aria-label="Folio 导入面板">
+        <header class="cf-panel-head head">
           <div ref={headDragRef} class="head-drag" tabIndex={0} aria-label="拖动面板">
-            <span style={{ color: 'var(--text-muted)', display: 'inline-flex' }}>
+            <span class="head-grip-icon">
               <GripIcon />
             </span>
             <span class="brand">Folio</span>
-            <span class="badge">
+            <span class="cf-badge badge">
               <span class="dot" />
               <span class="platform-name">{platformName}</span>
             </span>
           </div>
-          <button class="close" type="button" aria-label="关闭面板" onClick={close}>
+          <button
+            class="cf-btn cf-btn-ghost cf-btn-icon close"
+            type="button"
+            data-cf-action=""
+            aria-label="关闭面板"
+            onClick={close}
+          >
             ×
           </button>
         </header>
@@ -791,6 +1087,7 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
                       role="radio"
                       aria-checked={active}
                       disabled={busy}
+                      data-cf-action=""
                       class={active ? 'theme-btn active' : 'theme-btn'}
                       style={{ '--theme-accent': theme.accent } as Record<string, string>}
                       title={theme.name}
@@ -813,6 +1110,7 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
             role="button"
             tabIndex={busy ? -1 : 0}
             aria-disabled={busy ? 'true' : undefined}
+            data-cf-action=""
             onClick={() => {
               if (!busy) fileInputRef.current?.click()
             }}
@@ -857,8 +1155,9 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
             <div class="files-bar">
               <span class="files-summary">{summaryParts.join(' · ')}</span>
               <button
-                class="clear"
+                class="cf-btn cf-btn-ghost cf-btn-sm clear"
                 type="button"
+                data-cf-action=""
                 disabled={busy}
                 onClick={() => setPendingFiles([])}
               >
@@ -867,13 +1166,17 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
             </div>
             <div class="tags">
               {pendingFiles.map((file) => (
-                <span key={file.name} class={MD_PATTERN.test(file.name) ? 'tag md' : 'tag'}>
+                <span
+                  key={file.name}
+                  class={MD_PATTERN.test(file.name) ? 'cf-badge tag md' : 'cf-badge tag'}
+                >
                   <span class="tag-name" title={file.name}>
                     {file.name}
                   </span>
                   <button
                     type="button"
                     class="tag-del"
+                    data-cf-action=""
                     disabled={busy}
                     aria-label={`移除 ${file.name}`}
                     onClick={() =>
@@ -888,8 +1191,9 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
           </div>
 
           <button
-            class="paste-toggle"
+            class="cf-btn cf-btn-ghost cf-btn-sm paste-toggle"
             type="button"
+            data-cf-action=""
             disabled={busy}
             aria-expanded={pasteOpen}
             onClick={() => {
@@ -904,7 +1208,7 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
 
           <textarea
             ref={pasteInputRef}
-            class="paste-input"
+            class="cf-textarea paste-input"
             hidden={!pasteOpen}
             placeholder="粘贴 Markdown 正文…"
             value={pasteText}
@@ -922,8 +1226,9 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
               </span>
               <div class="stash-actions">
                 <button
-                  class="stash-add"
+                  class="cf-btn cf-btn-secondary cf-btn-sm stash-add"
                   type="button"
+                  data-cf-action=""
                   disabled={busy}
                   onClick={() => stashFileInputRef.current?.click()}
                 >
@@ -931,8 +1236,13 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
                 </button>
                 {stashItems.length > 0 && (
                   <button
-                    class={confirmClear ? 'stash-clear confirming' : 'stash-clear'}
+                    class={
+                      confirmClear
+                        ? 'cf-btn cf-btn-danger cf-btn-sm stash-clear confirming'
+                        : 'cf-btn cf-btn-ghost cf-btn-sm stash-clear'
+                    }
                     type="button"
+                    data-cf-action=""
                     disabled={busy}
                     onClick={handleClearStash}
                   >
@@ -975,6 +1285,7 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
                       <button
                         class="stash-select"
                         type="button"
+                        data-cf-action=""
                         disabled={busy}
                         aria-pressed={selected}
                         title={item.title}
@@ -989,8 +1300,9 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
                         </span>
                       </button>
                       <button
-                        class="stash-del"
+                        class="cf-btn cf-btn-ghost cf-btn-icon stash-del"
                         type="button"
+                        data-cf-action=""
                         disabled={busy}
                         aria-label={`删除缓存 ${item.title}`}
                         onClick={() => handleRemoveStash(item.id)}
@@ -1014,21 +1326,28 @@ function PanelApp({ host, doc, initialPlatform, stashStore, run, onReady }: Pane
 
           <div class="actions">
             <button
-              class="diag"
+              class="cf-btn cf-btn-secondary diag"
               type="button"
+              data-cf-action=""
               hidden={!diagnostic}
               onClick={handleCopyDiag}
             >
               复制诊断信息
             </button>
-            <button class="go" type="button" disabled={busy} onClick={handleImport}>
+            <button
+              class="cf-btn cf-btn-primary go"
+              type="button"
+              data-cf-action=""
+              disabled={busy}
+              onClick={handleImport}
+            >
               {primaryLabel}
             </button>
           </div>
 
           <textarea
             ref={diagTextRef}
-            class="diag-text"
+            class="cf-textarea diag-text"
             readOnly
             hidden={!diagVisible}
             value={diagnostic}
@@ -1076,6 +1395,7 @@ export function mountPanel(
   render(
     <PanelApp
       host={host}
+      shadowRoot={root}
       doc={doc}
       initialPlatform={platform}
       stashStore={resolvedStashStore}

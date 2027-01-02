@@ -482,6 +482,39 @@ try {
     assert.equal(await host.locator('.files').isVisible(), false)
     assert.equal(await page.evaluate(() => window.__mpImports.length), 0)
 
+    // Verify Catfood 2.0 Shadow DOM isolation (zero global cf.reset pollution) + integer/even geometry
+    const hostStylePollution = await page.evaluate(() => {
+      const styles = [...document.head.querySelectorAll('style')].map((s) => s.textContent ?? '')
+      return styles.some((text) => text.includes('@layer cf.reset'))
+    })
+    assert.equal(hostStylePollution, false, 'must NOT inject @layer cf.reset into host document')
+
+    const geometry = await host.evaluate((el) => {
+      const root = el.shadowRoot
+      const card = root.querySelector('.card')
+      const go = root.querySelector('.go')
+      const badge = root.querySelector('.badge')
+      const cardCs = window.getComputedStyle(card)
+      const goCs = window.getComputedStyle(go)
+      const badgeCs = window.getComputedStyle(badge)
+      return {
+        cardRadius: cardCs.borderRadius,
+        goRadius: goCs.borderRadius,
+        goHeight: go.getBoundingClientRect().height,
+        goFontSize: goCs.fontSize,
+        badgeRadius: badgeCs.borderRadius,
+        badgeHeight: badge.getBoundingClientRect().height,
+        badgeFontSize: badgeCs.fontSize,
+      }
+    })
+    assert.equal(geometry.cardRadius, '8px', '.card must use 8px Catfood panel radius')
+    assert.equal(geometry.goRadius, '4px', '.go must use 4px Catfood button radius')
+    assert.equal(geometry.goHeight, 32, '.go must have 32px even height')
+    assert.equal(geometry.goFontSize, '13px', '.go must use 13px integer font size')
+    assert.equal(geometry.badgeRadius, '2px', '.badge must use 2px Catfood badge radius')
+    assert.equal(geometry.badgeHeight, 24, '.badge must have 24px even height')
+    assert.equal(geometry.badgeFontSize, '12px', '.badge must use 12px integer font size')
+
     // Verify unified pointer cursor on interactive controls
     const cursors = await host.evaluate((el) => {
       const root = el.shadowRoot
@@ -492,13 +525,38 @@ try {
       assert.equal(cursor, 'pointer', `${sel} must have cursor: pointer`)
     }
 
-    // Verify hover & active states change computed styles on .go and .stash-add
+    // Verify hover & pressed (zero-displacement) states on .go
     const goBtn = host.locator('.go')
+    const goBoxBefore = await goBtn.boundingBox()
     const goDefaultBg = await goBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor)
     await goBtn.hover()
-    await page.waitForTimeout(200)
+    await page.waitForTimeout(180)
     const goHoverBg = await goBtn.evaluate((el) => window.getComputedStyle(el).backgroundColor)
     assert.notEqual(goHoverBg, goDefaultBg, '.go hover must change background color')
+
+    // Press .go -> verify data-cf-pressed="true", optical darkening, and zero displacement (transform: none & same rect)
+    await page.mouse.down()
+    await page.waitForTimeout(180)
+    const goPressedState = await goBtn.evaluate((el) => ({
+      pressed: el.dataset.cfPressed,
+      bg: window.getComputedStyle(el).backgroundColor,
+      transform: window.getComputedStyle(el).transform,
+    }))
+    const goBoxPressed = await goBtn.boundingBox()
+    assert.equal(goPressedState.pressed, 'true', '.go must set data-cf-pressed="true" on pointerdown')
+    assert.notEqual(goPressedState.bg, goHoverBg, '.go pressed must optically darken background')
+    assert.equal(goPressedState.transform, 'none', '.go pressed must maintain zero displacement (transform: none)')
+    assert.equal(Math.round(goBoxPressed.y), Math.round(goBoxBefore.y), '.go must not shift Y when pressed')
+    assert.equal(Math.round(goBoxPressed.x), Math.round(goBoxBefore.x), '.go must not shift X when pressed')
+
+    // Press Escape while holding .go -> cancels press without triggering import or closing panel
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(50)
+    assert.equal(await goBtn.evaluate((el) => el.dataset.cfPressed), undefined, 'Escape must clear data-cf-pressed')
+    await page.mouse.up()
+    await page.waitForTimeout(50)
+    assert.equal(await host.locator('.card').isVisible(), true, 'Escape cancelling button press must not close panel')
+    assert.equal(await page.evaluate(() => window.__mpImports.length), 0, 'Escape-cancelled press must not trigger import')
 
     // Verify drag-out cancels click on .stash-select (press inside, move outside, release -> NOT selected)
     const selectBtn = host.locator('.stash-select').first()
@@ -507,7 +565,10 @@ try {
     await page.mouse.move(selectBox.x + selectBox.width / 2, selectBox.y + selectBox.height / 2)
     await page.mouse.down()
     await page.waitForTimeout(60)
+    assert.equal(await selectBtn.evaluate((el) => el.dataset.cfPressed), 'true')
     await page.mouse.move(selectBox.x - 40, selectBox.y - 40)
+    await page.waitForTimeout(40)
+    assert.equal(await selectBtn.evaluate((el) => el.dataset.cfPressed), undefined, 'dragging outside must clear data-cf-pressed')
     await page.mouse.up()
     await page.waitForTimeout(50)
     assert.equal(await selectBtn.getAttribute('aria-pressed'), 'false', 'drag-out must cancel selection')
